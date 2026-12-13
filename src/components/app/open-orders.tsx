@@ -77,7 +77,7 @@ export function OpenOrders({ orders }: { orders: OpenOrderRow[] }) {
 
       <div className="border-t border-line px-5 py-3">
         <Link
-          href="/dashboard"
+          href="/orders"
           className="text-[11px] text-white/35 transition-colors hover:text-white"
         >
           Order history →

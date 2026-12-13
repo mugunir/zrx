@@ -28,7 +28,7 @@ export function AgentActivity({ events }: { events: AgentEventRow[] }) {
           </p>
         </div>
         <Link
-          href="/leaderboard"
+          href="/agents"
           className="text-[11px] text-violet/80 transition-colors hover:text-violet"
         >
           Manage agents →

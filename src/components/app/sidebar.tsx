@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   LogOut,
   Plus,
+  ReceiptText,
   Settings,
   Ticket,
   Trophy,
@@ -32,6 +33,10 @@ const NAV = [
       { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
       { href: "/agents", label: "Agents", icon: Bot },
     ],
+  },
+  {
+    group: "Trading",
+    items: [{ href: "/orders", label: "Orders", icon: ReceiptText }],
   },
   {
     group: "Account",
