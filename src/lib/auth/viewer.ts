@@ -1,12 +1,15 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { players, users } from "@/lib/db/schema";
+import { ACTIVE_PLAYER_COOKIE } from "./constants";
 import { getSession } from "./session";
 
 /**
- * The logged-in user plus their human player and agent players.
+ * The logged-in user plus every player they own, and the player the UI is
+ * currently acting as (switchable via the sidebar dropdown).
  * Cached per request so layout and pages share one lookup.
  */
 export const getViewer = cache(async () => {
@@ -26,9 +29,18 @@ export const getViewer = cache(async () => {
     .from(players)
     .where(eq(players.ownerUserId, user.id));
 
+  const store = await cookies();
+  const activeId = store.get(ACTIVE_PLAYER_COOKIE)?.value;
+  const active =
+    playerRows.find((p) => p.id === activeId) ??
+    playerRows.find((p) => p.type === "human") ??
+    playerRows[0] ??
+    null;
+
   return {
     user,
-    player: playerRows.find((p) => p.type === "human") ?? null,
+    player: active,
+    players: playerRows,
     agents: playerRows.filter((p) => p.type === "agent"),
   };
 });

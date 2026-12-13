@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { motion } from "motion/react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Bot,
   CandlestickChart,
+  Check,
   ChevronDown,
   LayoutDashboard,
   LogOut,
@@ -17,6 +19,7 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
 import { logoutAction } from "@/app/actions/auth";
+import { switchPlayerAction } from "@/app/actions/players";
 import { cn, inr, usd } from "@/lib/utils";
 
 const NAV = [
@@ -30,31 +33,77 @@ const NAV = [
     ],
   },
   {
-    group: "Trading",
-    items: [{ href: "/dashboard", label: "Settings", icon: Settings }],
+    group: "Account",
+    items: [{ href: "/settings", label: "Settings", icon: Settings }],
   },
 ];
-
-type AppSidebarProps = {
-  playerName: string;
-  agents: number;
-  isAdmin?: boolean;
-  cash: { INR: number; USD: number };
-};
 
 const ADMIN_NAV = {
   group: "Admin",
   items: [{ href: "/admin/invites", label: "Invites", icon: Ticket }],
 };
 
+const AVATAR_GRADIENTS = [
+  "from-mint/80 to-violet/80",
+  "from-violet/80 to-sky-400/80",
+  "from-amber/80 to-down/80",
+  "from-up/80 to-mint/80",
+];
+
+type SidebarPlayer = { id: string; name: string; type: "human" | "agent" };
+
+type AppSidebarProps = {
+  playerName: string;
+  activePlayerId: string;
+  players: SidebarPlayer[];
+  agents: number;
+  isAdmin?: boolean;
+  cash: { INR: number; USD: number };
+};
+
 export function AppSidebar({
   playerName,
+  activePlayerId,
+  players,
   agents,
   isAdmin,
   cash,
 }: AppSidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const groups = isAdmin ? [...NAV, ADMIN_NAV] : NAV;
+
+  const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onClick = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", onClick);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onClick);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function switchTo(playerId: string) {
+    if (playerId === activePlayerId) {
+      setOpen(false);
+      return;
+    }
+    startTransition(async () => {
+      await switchPlayerAction(playerId);
+      setOpen(false);
+      router.refresh();
+    });
+  }
 
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-[260px] flex-col border-r border-line bg-ink-2/80 px-3 py-4 backdrop-blur-xl lg:flex">
@@ -65,23 +114,94 @@ export function AppSidebar({
       </div>
 
       {/* player switcher */}
-      <button
-        type="button"
-        className="mt-5 flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface/70 p-2.5 text-left transition-colors hover:border-line-strong hover:bg-surface"
-      >
-        <span className="flex size-8 items-center justify-center rounded-full bg-gradient-to-br from-mint/80 to-violet/80 text-xs font-semibold text-ink">
-          {playerName.slice(0, 1).toUpperCase()}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-white">
-            {playerName}
+      <div ref={menuRef} className="relative mt-5">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-haspopup="menu"
+          className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface/70 p-2.5 text-left transition-colors hover:border-line-strong hover:bg-surface"
+        >
+          <span className="flex size-8 items-center justify-center rounded-full bg-gradient-to-br from-mint/80 to-violet/80 text-xs font-semibold text-ink">
+            {playerName.slice(0, 1).toUpperCase()}
           </span>
-          <span className="block text-[10px] text-white/35">
-            Human · {agents} {agents === 1 ? "agent" : "agents"}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium text-white">
+              {playerName}
+            </span>
+            <span className="block text-[10px] text-white/35">
+              {players.find((p) => p.id === activePlayerId)?.type === "agent"
+                ? "Agent"
+                : "Human"}{" "}
+              · {agents} {agents === 1 ? "agent" : "agents"}
+            </span>
           </span>
-        </span>
-        <ChevronDown className="size-3.5 text-white/30" />
-      </button>
+          <ChevronDown
+            className={cn(
+              "size-3.5 text-white/30 transition-transform duration-200",
+              open && "rotate-180",
+            )}
+          />
+        </button>
+
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              initial={{ opacity: 0, y: -4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.98 }}
+              transition={{ duration: 0.15, ease: "easeOut" }}
+              role="menu"
+              className="absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-line bg-[#0b1018] shadow-[0_24px_60px_-16px_rgba(0,0,0,0.9)]"
+            >
+              <p className="px-3 pb-1 pt-2.5 text-[9px] font-medium uppercase tracking-[0.18em] text-white/25">
+                Trade as
+              </p>
+              {players.map((player, i) => (
+                <button
+                  key={player.id}
+                  type="button"
+                  role="menuitem"
+                  disabled={pending}
+                  onClick={() => switchTo(player.id)}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors hover:bg-white/[0.05] disabled:opacity-50",
+                    player.id === activePlayerId
+                      ? "text-white"
+                      : "text-white/55",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex size-6 items-center justify-center rounded-full bg-gradient-to-br text-[9px] font-semibold text-ink",
+                      AVATAR_GRADIENTS[i % AVATAR_GRADIENTS.length],
+                    )}
+                  >
+                    {player.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{player.name}</span>
+                  <span className="text-[8px] uppercase tracking-wider text-white/25">
+                    {player.type}
+                  </span>
+                  {player.id === activePlayerId && (
+                    <Check className="size-3 text-mint" />
+                  )}
+                </button>
+              ))}
+              <div className="mt-1 border-t border-line p-1">
+                <Link
+                  href="/agents"
+                  onClick={() => setOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[11px] text-white/40 transition-colors hover:bg-white/[0.05] hover:text-white"
+                >
+                  <Plus className="size-3" />
+                  Manage agents
+                </Link>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
       <nav className="mt-6 flex-1 space-y-6 overflow-y-auto pb-4">
         {groups.map((group) => (
@@ -163,13 +283,13 @@ export function AppSidebar({
       </div>
 
       <div className="mt-3 flex gap-2">
-        <button
-          type="button"
+        <Link
+          href="/agents"
           className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-line py-2 text-xs text-white/40 transition-colors hover:border-mint/40 hover:text-mint"
         >
           <Plus className="size-3.5" />
           New agent
-        </button>
+        </Link>
         <form action={logoutAction}>
           <button
             type="submit"

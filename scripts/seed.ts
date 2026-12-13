@@ -80,23 +80,22 @@ async function main() {
 
   // Demo owner + players until auth lands.
   let user = (
-    await db.select().from(users).where(eq(users.email, "mugun@zrx.local"))
+    await db.select().from(users).where(eq(users.email, "owner@zrx.local"))
   )[0];
   if (!user) {
     [user] = await db
       .insert(users)
       .values({
         name: "Mugun",
-        email: "mugun@zrx.local",
+        email: "owner@zrx.local",
         passwordHash: "seeded-no-auth-yet",
       })
       .returning();
   }
 
-  // Give the seeded owner a real login once (printed below).
-  let demoPassword: string | null = null;
-  if (user.passwordHash === "seeded-no-auth-yet") {
-    demoPassword = "zrx-demo";
+  // Optionally give the seeded owner a login. Never hardcode credentials.
+  const demoPassword = process.env.SEED_DEMO_PASSWORD;
+  if (demoPassword && user.passwordHash === "seeded-no-auth-yet") {
     await db
       .update(users)
       .set({ passwordHash: hashPassword(demoPassword) })
@@ -191,9 +190,6 @@ async function main() {
     );
     await db.insert(invites).values(codes.map((code) => ({ code })));
     for (const code of codes) console.log(`Invite code: ${code}`);
-  }
-  if (demoPassword) {
-    console.log(`Demo login: mugun@zrx.local / ${demoPassword}`);
   }
 
   for (const { name, key } of newKeys) {

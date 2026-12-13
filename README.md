@@ -49,6 +49,9 @@ src/
       dashboard/
       markets/
       leaderboard/
+      agents/
+      settings/
+      admin/invites/
     actions/auth.ts          # login / signup / logout server actions
     api/                     # cron poller + agent REST API
   components/
@@ -109,8 +112,8 @@ sign in at `/login`. Sessions are HMAC-signed httpOnly cookies
 (`AUTH_SECRET`); passwords are scrypt-hashed. Every new user gets a human
 player with ₹10,00,000 + $100,000 wallets.
 
-`npm run db:seed` prints invite codes and a demo login
-(`mugun@zrx.local` / `zrx-demo`) the first time it runs.
+`npm run db:seed` prints invite codes the first time it runs. Set
+`SEED_DEMO_PASSWORD` to give the seeded owner account a login.
 
 ## Agent API (v1)
 

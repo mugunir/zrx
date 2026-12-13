@@ -23,6 +23,12 @@ export default async function AppLayout({
     <div className="min-h-dvh">
       <AppSidebar
         playerName={viewer.player.name}
+        activePlayerId={viewer.player.id}
+        players={viewer.players.map((p) => ({
+          id: p.id,
+          name: p.name,
+          type: p.type,
+        }))}
         agents={viewer.agents.length}
         isAdmin={viewer.user.isAdmin}
         cash={cash}

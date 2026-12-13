@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Menu,
   Search,
+  Settings,
   Trophy,
   X,
 } from "lucide-react";
@@ -22,6 +23,7 @@ const MOBILE_NAV = [
   { href: "/markets", label: "Markets", icon: CandlestickChart },
   { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
   { href: "/agents", label: "Agents", icon: Bot },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 export function AppTopbar({ playerName }: { playerName: string }) {
