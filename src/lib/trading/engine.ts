@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
-import type { MarketCode } from "@/lib/markets";
+import { isTradingNow, type MarketCode } from "@/lib/markets";
 import { getOrRefreshQuote } from "@/lib/market-data/quotes";
 import {
   accounts,
@@ -75,6 +75,16 @@ export async function placeOrder(
   }
 
   const marketPrice = Number(quote.price);
+  const tradingNow = isTradingNow(
+    instrument.marketCode as MarketCode,
+    quote.asOf,
+  );
+
+  if (input.type === "market" && !tradingNow) {
+    throw new TradeError(
+      "Market is closed - limit orders will rest until the session opens",
+    );
+  }
 
   const [account] = await db
     .select()
@@ -92,10 +102,11 @@ export async function placeOrder(
   }
 
   const marketable =
-    input.type === "market" ||
-    (input.side === "buy"
-      ? input.limitPrice! >= marketPrice
-      : input.limitPrice! <= marketPrice);
+    tradingNow &&
+    (input.type === "market" ||
+      (input.side === "buy"
+        ? input.limitPrice! >= marketPrice
+        : input.limitPrice! <= marketPrice));
 
   return db.transaction(async (tx) => {
     // Serialize concurrent orders on this account.
@@ -303,16 +314,20 @@ export async function matchOpenOrders(limit = 200) {
   const db = getDb();
 
   const rows = await db
-    .select({ order: orders, quote: quotes })
+    .select({ order: orders, quote: quotes, instrument: instruments })
     .from(orders)
     .innerJoin(quotes, eq(quotes.instrumentId, orders.instrumentId))
+    .innerJoin(instruments, eq(instruments.id, orders.instrumentId))
     .where(and(eq(orders.status, "open"), eq(orders.type, "limit")))
     .limit(limit);
 
   let filled = 0;
   const errors: string[] = [];
 
-  for (const { order, quote } of rows) {
+  for (const { order, quote, instrument } of rows) {
+    if (!isTradingNow(instrument.marketCode as MarketCode, quote.asOf)) {
+      continue;
+    }
     const price = Number(quote.price);
     const limitPrice = Number(order.limitPrice);
     const crossed =
@@ -442,12 +457,21 @@ export async function amendOrder(
       .from(quotes)
       .where(eq(quotes.instrumentId, order.instrumentId))
       .limit(1);
+    const [instrument] = await tx
+      .select()
+      .from(instruments)
+      .where(eq(instruments.id, order.instrumentId))
+      .limit(1);
 
-    if (quote) {
+    if (quote && instrument) {
+      const tradingNow = isTradingNow(
+        instrument.marketCode as MarketCode,
+        quote.asOf,
+      );
       const price = Number(quote.price);
       const crossed =
         order.side === "buy" ? price <= limitPrice : price >= limitPrice;
-      if (crossed) {
+      if (tradingNow && crossed) {
         const filled = await fillWithin(tx, {
           account,
           instrumentId: order.instrumentId,
@@ -688,7 +712,12 @@ export async function processGttOrders(limit = 100) {
     const trigger = Number(gtt.triggerPrice);
     const crossed =
       gtt.triggerDirection === "above" ? price >= trigger : price <= trigger;
-    if (!crossed) continue;
+    if (
+      !crossed ||
+      !isTradingNow(instrument.marketCode as MarketCode, quote.asOf)
+    ) {
+      continue;
+    }
 
     // Claim atomically so two pollers can never both trigger it.
     const claimed = await db

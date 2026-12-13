@@ -246,7 +246,7 @@ export function OrderForm({ instrument }: { instrument: TicketInstrument }) {
       </button>
 
       <p className="text-center text-[10px] text-white/20">
-        Paper order · virtual money only
+        Paper order · fills only during exchange hours
       </p>
     </div>
   );

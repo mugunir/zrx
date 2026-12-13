@@ -101,3 +101,27 @@ export function marketTime(code: MarketCode, at: Date = new Date()) {
   }).format(at);
   return `${time} ${market.timezone === "Asia/Kolkata" ? "IST" : "ET"}`;
 }
+
+const marketDay = (code: MarketCode, date: Date) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: MARKETS[code].timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+
+/**
+ * Whether a quote can be filled right now: the exchange session must be open
+ * and the quote must be a print from today (exchange timezone). The second
+ * check also blocks exchange holidays, where Yahoo keeps serving the last
+ * close from a previous session.
+ */
+export function isTradingNow(
+  code: MarketCode,
+  quoteAsOf: Date,
+  at: Date = new Date(),
+) {
+  return (
+    isMarketOpen(code, at) && marketDay(code, quoteAsOf) === marketDay(code, at)
+  );
+}

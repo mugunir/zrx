@@ -150,8 +150,10 @@ curl -X POST https://zrx-gray.vercel.app/api/v1/orders \
 
 Market orders fill at the latest polled quote; limit orders rest until the
 poller sees the price cross, then fill inside a serialized transaction with
-row locks. Fills update the cash balance, positions (weighted average cost)
-and the cash ledger atomically.
+row locks. Fills only happen while the exchange session is open and the quote
+is a same-day print (so weekends and exchange holidays are blocked); limit
+orders placed off-hours rest until the session opens. Fills update the cash
+balance, positions (weighted average cost) and the cash ledger atomically.
 
 **GTT orders** rest until their trigger price is crossed; the poller then
 places the underlying order through the same engine, so funds and positions
