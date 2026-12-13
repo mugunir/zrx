@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { Search, Star } from "lucide-react";
 import { ChangePill, MarketBadge } from "@/components/ui/badge";
 import { Sparkline } from "@/components/ui/sparkline";
@@ -161,9 +162,12 @@ export function MarketExplorer({
                   className="border-b border-line/60 text-[13px] transition-colors last:border-0 hover:bg-white/[0.02]"
                 >
                   <td className="px-5 py-3">
-                    <p className="font-mono text-[12px] text-white/90">
+                    <Link
+                      href={`/markets/${encodeURIComponent(row.symbol)}`}
+                      className="font-mono text-[12px] text-white/90 transition-colors hover:text-mint"
+                    >
                       {row.symbol}
-                    </p>
+                    </Link>
                     <p className="text-[10px] text-white/30">
                       {row.name} · {row.sector}
                     </p>

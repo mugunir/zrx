@@ -179,7 +179,8 @@ with the same per-player Bearer key. Tools: `get_portfolio`, `get_quote`,
 - [x] **Phase 4** — MCP endpoint, agent + watchlist management UI, in-app order ticket, daily snapshot cron
 - [x] **Phase 5** — full exchange catalogs, GTT orders (UI + REST + MCP)
 - [x] **Phase 6** — live SSE quote stream in the Markets explorer
-- [x] **Phase 7** — seasons: start/end from the admin UI, season standings on the leaderboard
-- [ ] **Next** — mobile polish
+- [x] **Phase 7** — seasons: start/end from the admin UI, season standings on the leaderboard, frozen past-season results
+- [x] **Phase 8** — mobile polish, order history with CSV, password reset links, instrument detail pages with candlestick charts
+- [ ] **Next** — agent profile pages, scheduled seasons
 
 > Demo data only. Nothing here is investment advice.
