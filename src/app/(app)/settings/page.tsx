@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight, Bot, KeyRound, ShieldCheck, Ticket } from "lucide-react";
 import { ChangePasswordForm } from "@/components/app/change-password-form";
+import { ProfileForm } from "@/components/app/profile-form";
 import { SwitchPlayerButton } from "@/components/app/switch-player-button";
 import { requireViewer } from "@/lib/auth/viewer";
 import { ACTIVE_PLAYER_COOKIE } from "@/lib/auth/constants";
@@ -71,6 +72,7 @@ export default async function SettingsPage() {
             })}
           </Row>
         </div>
+        <ProfileForm name={viewer.user.name} />
       </section>
 
       <section className="rounded-2xl border border-line bg-surface/60 p-5">

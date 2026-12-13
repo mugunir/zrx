@@ -7,6 +7,7 @@ import { requireViewer } from "@/lib/auth/viewer";
 import { getDb } from "@/lib/db";
 import { watchlistItems, watchlists } from "@/lib/db/schema";
 import {
+  amendOrder,
   cancelGttOrder,
   cancelOrder,
   placeGttOrder,
@@ -72,6 +73,27 @@ export async function cancelOrderAction(
   } catch (error) {
     if (error instanceof TradeError) return { ok: false, error: error.message };
     return { ok: false, error: "Could not cancel order." };
+  }
+}
+
+export async function amendOrderAction(
+  orderId: string,
+  input: { qty?: number; limitPrice?: number },
+): Promise<TradeActionState> {
+  const viewer = await requireViewer();
+  try {
+    const result = await amendOrder(viewer.player.id, orderId, input);
+    revalidateArena();
+    return {
+      ok: true,
+      message:
+        result.status === "filled"
+          ? `Order filled at ${result.avgFillPrice}`
+          : "Order updated.",
+    };
+  } catch (error) {
+    if (error instanceof TradeError) return { ok: false, error: error.message };
+    return { ok: false, error: "Could not update order." };
   }
 }
 

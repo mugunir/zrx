@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Download, Search } from "lucide-react";
+import { Download, Pencil, Search } from "lucide-react";
+import { AmendOrderDialog } from "@/components/app/amend-order-dialog";
 import type { OrderHistoryRow } from "@/lib/data/orders";
 import { cn, money, timeAgo } from "@/lib/utils";
 
@@ -19,6 +20,7 @@ const STATUS_STYLES: Record<OrderHistoryRow["status"], string> = {
 export function OrderHistory({ orders }: { orders: OrderHistoryRow[] }) {
   const [tab, setTab] = useState<Tab>("all");
   const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<OrderHistoryRow | null>(null);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -169,14 +171,26 @@ export function OrderHistory({ orders }: { orders: OrderHistoryRow[] }) {
                       : "—"}
                 </td>
                 <td className="px-3 py-3">
-                  <span
-                    className={cn(
-                      "rounded-full border px-2 py-0.5 text-[9px] uppercase tracking-wider",
-                      STATUS_STYLES[order.status],
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "rounded-full border px-2 py-0.5 text-[9px] uppercase tracking-wider",
+                        STATUS_STYLES[order.status],
+                      )}
+                    >
+                      {order.status.replace("_", " ")}
+                    </span>
+                    {order.status === "open" && order.type === "limit" && (
+                      <button
+                        type="button"
+                        onClick={() => setEditing(order)}
+                        aria-label={`Edit ${order.symbol} order`}
+                        className="flex size-5 items-center justify-center rounded text-white/25 transition-colors hover:bg-white/[0.05] hover:text-white"
+                      >
+                        <Pencil className="size-3" />
+                      </button>
                     )}
-                  >
-                    {order.status.replace("_", " ")}
-                  </span>
+                  </div>
                 </td>
                 <td className="px-5 py-3 text-right font-mono text-[10px] text-white/25">
                   {timeAgo(order.createdAt)}
@@ -186,6 +200,20 @@ export function OrderHistory({ orders }: { orders: OrderHistoryRow[] }) {
           </tbody>
         </table>
       </div>
+
+      {editing && (
+        <AmendOrderDialog
+          order={{
+            id: editing.id,
+            symbol: editing.symbol,
+            side: editing.side,
+            qty: editing.qty,
+            limitPrice: editing.limitPrice,
+            currency: editing.currency,
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }

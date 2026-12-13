@@ -1,11 +1,12 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { revalidatePath } from "next/cache";
 import { requireViewer } from "@/lib/auth/viewer";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { getDb } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { players, users } from "@/lib/db/schema";
 
 export type AccountActionState = {
   ok: boolean;
@@ -49,4 +50,36 @@ export async function changePasswordAction(
     .where(eq(users.id, user.id));
 
   return { ok: true, message: "Password updated." };
+}
+
+const profileSchema = z.object({
+  name: z.string().trim().min(2).max(40),
+});
+
+export async function updateProfileAction(
+  _prev: AccountActionState,
+  formData: FormData,
+): Promise<AccountActionState> {
+  const viewer = await requireViewer();
+  const parsed = profileSchema.safeParse({ name: formData.get("name") });
+  if (!parsed.success) {
+    return { ok: false, error: "Name must be 2–40 characters." };
+  }
+
+  const db = getDb();
+  await db
+    .update(users)
+    .set({ name: parsed.data.name })
+    .where(eq(users.id, viewer.user.id));
+
+  // Keep the human player in sync; agents keep their own names.
+  await db
+    .update(players)
+    .set({ name: parsed.data.name })
+    .where(
+      and(eq(players.id, viewer.player.id), eq(players.type, "human")),
+    );
+
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Profile updated." };
 }

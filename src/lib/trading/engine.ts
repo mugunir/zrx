@@ -381,6 +381,96 @@ export async function cancelOrder(playerId: string, orderId: string) {
   return { cancelled: cancelled[0].id };
 }
 
+export type AmendOrderInput = { qty?: number; limitPrice?: number };
+
+/**
+ * Edit an open limit order (cancel-replace semantics, in place). If the new
+ * terms are marketable it fills immediately.
+ */
+export async function amendOrder(
+  playerId: string,
+  orderId: string,
+  input: AmendOrderInput,
+) {
+  if (input.qty == null && input.limitPrice == null) {
+    throw new TradeError("Nothing to amend");
+  }
+
+  const db = getDb();
+
+  return db.transaction(async (tx) => {
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .for("update");
+
+    if (!order || order.status !== "open" || order.type !== "limit") {
+      throw new TradeError("Only open limit orders can be edited");
+    }
+
+    const [account] = await tx
+      .select()
+      .from(accounts)
+      .where(eq(accounts.id, order.accountId))
+      .for("update");
+    if (!account || account.playerId !== playerId) {
+      throw new TradeError("Order not found");
+    }
+
+    const qty =
+      input.qty != null
+        ? Math.round(input.qty * 10000) / 10000
+        : Number(order.qty);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new TradeError("Quantity must be positive");
+    }
+
+    const limitPrice =
+      input.limitPrice != null ? input.limitPrice : Number(order.limitPrice);
+    if (!Number.isFinite(limitPrice) || limitPrice <= 0) {
+      throw new TradeError("Limit price must be positive");
+    }
+
+    await tx
+      .update(orders)
+      .set({ qty: String(qty), limitPrice: String(limitPrice) })
+      .where(eq(orders.id, orderId));
+
+    const [quote] = await tx
+      .select()
+      .from(quotes)
+      .where(eq(quotes.instrumentId, order.instrumentId))
+      .limit(1);
+
+    if (quote) {
+      const price = Number(quote.price);
+      const crossed =
+        order.side === "buy" ? price <= limitPrice : price >= limitPrice;
+      if (crossed) {
+        const filled = await fillWithin(tx, {
+          account,
+          instrumentId: order.instrumentId,
+          side: order.side,
+          qty,
+          price,
+          limitPrice,
+          type: "limit",
+          existingOrderId: order.id,
+        });
+        return {
+          orderId: order.id,
+          status: "filled" as const,
+          filledQty: filled.filledQty,
+          avgFillPrice: price,
+        };
+      }
+    }
+
+    return { orderId: order.id, status: "open" as const, qty, limitPrice };
+  });
+}
+
 export async function getPortfolio(playerId: string) {
   const db = getDb();
 
