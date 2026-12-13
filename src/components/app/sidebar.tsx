@@ -17,6 +17,7 @@ import {
   Settings,
   Ticket,
   Trophy,
+  Users,
   Wallet,
 } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
@@ -49,6 +50,7 @@ const ADMIN_NAV = {
   items: [
     { href: "/admin/invites", label: "Invites", icon: Ticket },
     { href: "/admin/seasons", label: "Seasons", icon: Flag },
+    { href: "/admin/users", label: "Members", icon: Users },
   ],
 };
 
