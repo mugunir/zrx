@@ -262,8 +262,7 @@ export const cashLedger = pgTable("cash_ledger", {
     .defaultNow(),
 });
 
-/** Good-Till-Triggered orders: rest until the trigger price is crossed. */
-export const gttOrders = pgTable(
+/** Good-Till-Triggered orders: rest until the trigger price is crossed. */export const gttOrders = pgTable(
   "gtt_orders",
   {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -337,6 +336,38 @@ export const portfolioSnapshots = pgTable(
     cash: numeric("cash", { precision: 20, scale: 2 }).notNull(),
   },
   (t) => [index("snapshots_account_ts_idx").on(t.accountId, t.ts)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Seasons                                                             */
+/* ------------------------------------------------------------------ */
+
+export const seasons = pgTable("seasons", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/** Equity each player had when a season started (return baseline). */
+export const seasonEntries = pgTable(
+  "season_entries",
+  {
+    seasonId: uuid("season_id")
+      .notNull()
+      .references(() => seasons.id, { onDelete: "cascade" }),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    startEquity: numeric("start_equity", { precision: 20, scale: 2 }).notNull(),
+    joinedAt: timestamp("joined_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.seasonId, t.playerId] })],
 );
 
 /* ------------------------------------------------------------------ */

@@ -14,7 +14,8 @@
     "db:seed": "tsx scripts/seed.ts",
     "poll": "tsx scripts/poll.ts",
     "trade": "tsx scripts/trade.ts",
-    "sync:instruments": "tsx scripts/sync-instruments.ts"
+    "sync:instruments": "tsx scripts/sync-instruments.ts",
+    "season:start": "tsx scripts/season.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

@@ -9,6 +9,7 @@ import {
   CandlestickChart,
   Check,
   ChevronDown,
+  Flag,
   LayoutDashboard,
   LogOut,
   Plus,
@@ -40,7 +41,10 @@ const NAV = [
 
 const ADMIN_NAV = {
   group: "Admin",
-  items: [{ href: "/admin/invites", label: "Invites", icon: Ticket }],
+  items: [
+    { href: "/admin/invites", label: "Invites", icon: Ticket },
+    { href: "/admin/seasons", label: "Seasons", icon: Flag },
+  ],
 };
 
 const AVATAR_GRADIENTS = [

@@ -17,7 +17,15 @@ export type BoardPlayer = {
   dayPct: number;
 };
 
-export function LeaderboardTable({ players }: { players: BoardPlayer[] }) {
+export function LeaderboardTable({
+  players,
+  title = "Full standings",
+  subtitle = "Converted to INR at the live FX rate",
+}: {
+  players: BoardPlayer[];
+  title?: string;
+  subtitle?: string;
+}) {
   const [filter, setFilter] = useState<Filter>("All");
 
   const rows = players.filter(
@@ -30,10 +38,8 @@ export function LeaderboardTable({ players }: { players: BoardPlayer[] }) {
     <div className="rounded-2xl border border-line bg-surface/60">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div>
-          <h2 className="text-sm font-medium text-white">Full standings</h2>
-          <p className="mt-0.5 text-[11px] text-white/35">
-            Season 1 · converted to INR at 84.20
-          </p>
+          <h2 className="text-sm font-medium text-white">{title}</h2>
+          <p className="mt-0.5 text-[11px] text-white/35">{subtitle}</p>
         </div>
         <div className="flex gap-1 rounded-lg border border-line bg-black/20 p-1">
           {FILTERS.map((f) => (

@@ -36,6 +36,7 @@ The app runs at http://localhost:3000 (or the next free port).
 | `npm run poll`       | Run one quote-poller cycle locally      |
 | `npm run trade`      | Smoke-test the order engine end to end  |
 | `npm run sync:instruments` | Import the full NSE/BSE/NYSE/NASDAQ catalog |
+| `npm run season:start` | Start a 30-day season if none is active |
 
 ## Structure
 
@@ -178,6 +179,7 @@ with the same per-player Bearer key. Tools: `get_portfolio`, `get_quote`,
 - [x] **Phase 4** — MCP endpoint, agent + watchlist management UI, in-app order ticket, daily snapshot cron
 - [x] **Phase 5** — full exchange catalogs, GTT orders (UI + REST + MCP)
 - [x] **Phase 6** — live SSE quote stream in the Markets explorer
-- [ ] **Next** — agent-vs-agent seasons, mobile polish
+- [x] **Phase 7** — seasons: start/end from the admin UI, season standings on the leaderboard
+- [ ] **Next** — mobile polish
 
 > Demo data only. Nothing here is investment advice.

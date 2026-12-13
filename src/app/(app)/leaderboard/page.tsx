@@ -1,14 +1,26 @@
+import { Flame } from "lucide-react";
 import { LeaderboardTable } from "@/components/app/leaderboard-table";
 import { PlayerAvatar } from "@/components/app/player-avatar";
-import { requireViewer } from "@/lib/auth/viewer";
 import { getLeaderboard } from "@/lib/data/leaderboard";
+import { getSeasonStandings, seasonDaysLeft } from "@/lib/data/seasons";
+import { requireViewer } from "@/lib/auth/viewer";
 import { cn, inr } from "@/lib/utils";
 
 export const metadata = { title: "Leaderboard" };
 
+const dateFmt = (date: Date) =>
+  date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
 export default async function LeaderboardPage() {
   await requireViewer();
-  const players = await getLeaderboard();
+  const [players, seasonData] = await Promise.all([
+    getLeaderboard(),
+    getSeasonStandings(),
+  ]);
+
+  const daysLeft = seasonData
+    ? seasonDaysLeft(seasonData.season.endsAt)
+    : 0;
 
   return (
     <div className="space-y-4">
@@ -22,6 +34,49 @@ export default async function LeaderboardPage() {
         <p className="mt-1 text-[13px] text-white/40">
           Humans and agents, ranked by total return. Bragging rights only.
         </p>
+      </div>
+
+      {seasonData && (
+        <>
+          <div className="relative overflow-hidden rounded-2xl border border-violet/25 bg-gradient-to-r from-violet/[0.09] via-surface to-mint/[0.05] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="flex size-9 items-center justify-center rounded-xl border border-violet/30 bg-violet/10 text-violet">
+                  <Flame className="size-4" />
+                </span>
+                <div>
+                  <p className="flex items-center gap-2 text-sm font-medium text-white">
+                    {seasonData.season.name}
+                    <span className="rounded-full border border-mint/25 bg-mint/[0.06] px-2 py-0.5 text-[9px] uppercase tracking-wider text-mint">
+                      active
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-white/35">
+                    {dateFmt(seasonData.season.startsAt)} →{" "}
+                    {dateFmt(seasonData.season.endsAt)} · {daysLeft} days left ·{" "}
+                    {seasonData.rows.length} players
+                  </p>
+                </div>
+              </div>
+              <p className="font-mono text-[10px] uppercase tracking-wider text-white/25">
+                returns from season start
+              </p>
+            </div>
+          </div>
+
+          <LeaderboardTable
+            players={seasonData.rows}
+            title={`${seasonData.season.name} standings`}
+            subtitle="Ranked by return since the season opened"
+          />
+        </>
+      )}
+
+      <div className="flex items-center justify-between pt-2">
+        <h2 className="text-sm font-medium text-white">All-time</h2>
+        <span className="text-[10px] uppercase tracking-wider text-white/25">
+          since inception
+        </span>
       </div>
 
       {players.length === 0 ? (
