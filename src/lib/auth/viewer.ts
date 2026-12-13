@@ -1,0 +1,46 @@
+import { cache } from "react";
+import { redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/lib/db";
+import { players, users } from "@/lib/db/schema";
+import { getSession } from "./session";
+
+/**
+ * The logged-in user plus their human player and agent players.
+ * Cached per request so layout and pages share one lookup.
+ */
+export const getViewer = cache(async () => {
+  const session = await getSession();
+  if (!session) return null;
+
+  const db = getDb();
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, session.userId))
+    .limit(1);
+  if (!user) return null;
+
+  const playerRows = await db
+    .select()
+    .from(players)
+    .where(eq(players.ownerUserId, user.id));
+
+  return {
+    user,
+    player: playerRows.find((p) => p.type === "human") ?? null,
+    agents: playerRows.filter((p) => p.type === "agent"),
+  };
+});
+
+export async function requireViewer() {
+  const viewer = await getViewer();
+  if (!viewer || !viewer.player) redirect("/login");
+  return { ...viewer, player: viewer.player };
+}
+
+export async function requireAdmin() {
+  const viewer = await requireViewer();
+  if (!viewer.user.isAdmin) redirect("/dashboard");
+  return viewer;
+}

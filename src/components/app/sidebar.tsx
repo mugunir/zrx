@@ -1,0 +1,185 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { motion } from "motion/react";
+import {
+  Bot,
+  CandlestickChart,
+  ChevronDown,
+  LayoutDashboard,
+  LogOut,
+  Plus,
+  Settings,
+  Ticket,
+  Trophy,
+  Wallet,
+} from "lucide-react";
+import { Logo } from "@/components/ui/logo";
+import { logoutAction } from "@/app/actions/auth";
+import { cn, inr, usd } from "@/lib/utils";
+
+const NAV = [
+  {
+    group: "Arena",
+    items: [
+      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/markets", label: "Markets", icon: CandlestickChart },
+      { href: "/leaderboard", label: "Leaderboard", icon: Trophy },
+      { href: "/agents", label: "Agents", icon: Bot },
+    ],
+  },
+  {
+    group: "Trading",
+    items: [{ href: "/dashboard", label: "Settings", icon: Settings }],
+  },
+];
+
+type AppSidebarProps = {
+  playerName: string;
+  agents: number;
+  isAdmin?: boolean;
+  cash: { INR: number; USD: number };
+};
+
+const ADMIN_NAV = {
+  group: "Admin",
+  items: [{ href: "/admin/invites", label: "Invites", icon: Ticket }],
+};
+
+export function AppSidebar({
+  playerName,
+  agents,
+  isAdmin,
+  cash,
+}: AppSidebarProps) {
+  const pathname = usePathname();
+  const groups = isAdmin ? [...NAV, ADMIN_NAV] : NAV;
+
+  return (
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-[260px] flex-col border-r border-line bg-ink-2/80 px-3 py-4 backdrop-blur-xl lg:flex">
+      <div className="px-2">
+        <Link href="/" aria-label="ZeroRisk Exchange home">
+          <Logo />
+        </Link>
+      </div>
+
+      {/* player switcher */}
+      <button
+        type="button"
+        className="mt-5 flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface/70 p-2.5 text-left transition-colors hover:border-line-strong hover:bg-surface"
+      >
+        <span className="flex size-8 items-center justify-center rounded-full bg-gradient-to-br from-mint/80 to-violet/80 text-xs font-semibold text-ink">
+          {playerName.slice(0, 1).toUpperCase()}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-white">
+            {playerName}
+          </span>
+          <span className="block text-[10px] text-white/35">
+            Human · {agents} {agents === 1 ? "agent" : "agents"}
+          </span>
+        </span>
+        <ChevronDown className="size-3.5 text-white/30" />
+      </button>
+
+      <nav className="mt-6 flex-1 space-y-6 overflow-y-auto pb-4">
+        {groups.map((group) => (
+          <div key={group.group}>
+            <p className="px-3 pb-2 text-[10px] font-medium uppercase tracking-[0.18em] text-white/25">
+              {group.group}
+            </p>
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const active =
+                  pathname === item.href ||
+                  (item.href !== "/dashboard" &&
+                    pathname.startsWith(item.href + "/"));
+                return (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    className={cn(
+                      "relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] transition-colors",
+                      active
+                        ? "text-white"
+                        : "text-white/45 hover:bg-white/[0.04] hover:text-white/80",
+                    )}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="nav-active"
+                        className="absolute inset-0 rounded-lg border border-white/[0.07] bg-white/[0.06]"
+                        transition={{
+                          type: "spring",
+                          bounce: 0.2,
+                          duration: 0.5,
+                        }}
+                      />
+                    )}
+                    <item.icon
+                      className={cn(
+                        "relative size-4",
+                        active ? "text-mint" : "text-white/35",
+                      )}
+                    />
+                    <span className="relative">{item.label}</span>
+                    {item.label === "Leaderboard" && (
+                      <span className="relative ml-auto rounded-md border border-violet/25 bg-violet/[0.07] px-1.5 py-0.5 font-mono text-[9px] text-violet">
+                        S1
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      {/* wallets */}
+      <div className="rounded-xl border border-line bg-surface/60 p-3">
+        <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-[0.16em] text-white/30">
+          <span>Wallets</span>
+          <Wallet className="size-3" />
+        </div>
+        <div className="mt-2 space-y-1 font-mono text-[13px] text-white/85">
+          <div className="flex items-baseline justify-between">
+            <span>{inr(cash.INR, { maximumFractionDigits: 0 })}</span>
+            <span className="font-sans text-[9px] uppercase text-white/30">
+              INR
+            </span>
+          </div>
+          <div className="flex items-baseline justify-between">
+            <span>{usd(cash.USD, { maximumFractionDigits: 0 })}</span>
+            <span className="font-sans text-[9px] uppercase text-white/30">
+              USD
+            </span>
+          </div>
+        </div>
+        <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-white/[0.06]">
+          <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-mint to-violet" />
+        </div>
+      </div>
+
+      <div className="mt-3 flex gap-2">
+        <button
+          type="button"
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-line py-2 text-xs text-white/40 transition-colors hover:border-mint/40 hover:text-mint"
+        >
+          <Plus className="size-3.5" />
+          New agent
+        </button>
+        <form action={logoutAction}>
+          <button
+            type="submit"
+            aria-label="Sign out"
+            className="flex size-[34px] items-center justify-center rounded-lg border border-line text-white/35 transition-colors hover:border-down/40 hover:text-down"
+          >
+            <LogOut className="size-3.5" />
+          </button>
+        </form>
+      </div>
+    </aside>
+  );
+}

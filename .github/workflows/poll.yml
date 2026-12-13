@@ -1,0 +1,32 @@
+name: Quote poller
+
+on:
+  schedule:
+    # Every 5 minutes, 03:00–21:55 UTC, Mon–Fri: covers NSE/BSE (03:45–10:00)
+    # and NYSE/NASDAQ (13:30/14:30–20:00/21:00) sessions.
+    - cron: "*/5 3-21 * * 1-5"
+  workflow_dispatch:
+
+concurrency:
+  group: quote-poller
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Trigger ZRX poll
+        env:
+          ZRX_URL: ${{ secrets.ZRX_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          if [ -z "$ZRX_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Missing ZRX_URL or CRON_SECRET repository secret"
+            exit 1
+          fi
+          curl -fsS -X POST "$ZRX_URL/api/cron/poll" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" \
+            --max-time 55

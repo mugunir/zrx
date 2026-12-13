@@ -1,0 +1,442 @@
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { getDb } from "@/lib/db";
+import type { MarketCode } from "@/lib/markets";
+import {
+  accounts,
+  cashLedger,
+  fills,
+  instruments,
+  orders,
+  positions,
+  quotes,
+} from "@/lib/db/schema";
+
+export class TradeError extends Error {}
+
+/** Quotes older than this are considered stale and can't fill orders. */
+const MAX_QUOTE_AGE_MS = 30 * 60 * 1000;
+
+type Db = ReturnType<typeof getDb>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+export type OrderSide = "buy" | "sell";
+export type OrderKind = "market" | "limit";
+
+export type PlaceOrderInput = {
+  playerId: string;
+  symbol: string;
+  side: OrderSide;
+  qty: number;
+  type: OrderKind;
+  limitPrice?: number;
+};
+
+export type OrderResult = {
+  orderId: string;
+  symbol: string;
+  side: OrderSide;
+  status: "filled" | "open";
+  qty: number;
+  filledQty: number;
+  avgFillPrice: number | null;
+};
+
+export async function placeOrder(
+  input: PlaceOrderInput,
+): Promise<OrderResult> {
+  if (!Number.isFinite(input.qty) || input.qty <= 0) {
+    throw new TradeError("Quantity must be positive");
+  }
+  const qty = Math.round(input.qty * 10000) / 10000;
+
+  if (
+    input.type === "limit" &&
+    (!input.limitPrice || input.limitPrice <= 0)
+  ) {
+    throw new TradeError("A positive limit price is required for limit orders");
+  }
+
+  const db = getDb();
+
+  const [row] = await db
+    .select({ instrument: instruments, quote: quotes })
+    .from(instruments)
+    .innerJoin(quotes, eq(quotes.instrumentId, instruments.id))
+    .where(eq(instruments.symbol, input.symbol.toUpperCase()))
+    .limit(1);
+
+  if (!row) {
+    throw new TradeError(`Unknown or unpriced instrument: ${input.symbol}`);
+  }
+  const { instrument, quote } = row;
+
+  if (Date.now() - quote.polledAt.getTime() > MAX_QUOTE_AGE_MS) {
+    throw new TradeError("Quote is stale - wait for the next poll");
+  }
+
+  const marketPrice = Number(quote.price);
+
+  const [account] = await db
+    .select()
+    .from(accounts)
+    .where(
+      and(
+        eq(accounts.playerId, input.playerId),
+        eq(accounts.currency, instrument.currency),
+      ),
+    )
+    .limit(1);
+
+  if (!account) {
+    throw new TradeError(`No ${instrument.currency} account for this player`);
+  }
+
+  const marketable =
+    input.type === "market" ||
+    (input.side === "buy"
+      ? input.limitPrice! >= marketPrice
+      : input.limitPrice! <= marketPrice);
+
+  return db.transaction(async (tx) => {
+    // Serialize concurrent orders on this account.
+    const [locked] = await tx
+      .select()
+      .from(accounts)
+      .where(eq(accounts.id, account.id))
+      .for("update");
+    if (!locked) throw new TradeError("Account not found");
+
+    if (!marketable) {
+      const [resting] = await tx
+        .insert(orders)
+        .values({
+          accountId: locked.id,
+          instrumentId: instrument.id,
+          side: input.side,
+          type: "limit",
+          qty: String(qty),
+          limitPrice: String(input.limitPrice),
+          status: "open",
+        })
+        .returning();
+
+      return {
+        orderId: resting.id,
+        symbol: instrument.symbol,
+        side: input.side,
+        status: "open" as const,
+        qty,
+        filledQty: 0,
+        avgFillPrice: null,
+      };
+    }
+
+    const filled = await fillWithin(tx, {
+      account: locked,
+      instrumentId: instrument.id,
+      side: input.side,
+      qty,
+      price: marketPrice,
+      limitPrice: input.limitPrice ?? null,
+      type: input.type,
+    });
+
+    return { ...filled, symbol: instrument.symbol };
+  });
+}
+
+/** Shared fill logic; assumes the account row is locked by the caller. */
+async function fillWithin(
+  tx: Tx,
+  args: {
+    account: typeof accounts.$inferSelect;
+    instrumentId: string;
+    side: OrderSide;
+    qty: number;
+    price: number;
+    limitPrice: number | null;
+    type: OrderKind;
+    existingOrderId?: string;
+  },
+) {
+  const { account, instrumentId, side, qty, price } = args;
+  const notional = Math.round(qty * price * 100) / 100;
+
+  // Lock the position row up front so concurrent fills serialize.
+  const [position] = await tx
+    .select()
+    .from(positions)
+    .where(
+      and(
+        eq(positions.accountId, account.id),
+        eq(positions.instrumentId, instrumentId),
+      ),
+    )
+    .for("update");
+
+  if (side === "buy") {
+    if (Number(account.cashBalance) < notional) {
+      throw new TradeError("Insufficient cash");
+    }
+    await tx
+      .update(accounts)
+      .set({ cashBalance: sql`${accounts.cashBalance} - ${notional}` })
+      .where(eq(accounts.id, account.id));
+
+    if (position) {
+      const oldQty = Number(position.qty);
+      const newQty = oldQty + qty;
+      const newAvg =
+        (oldQty * Number(position.avgCost) + qty * price) / newQty;
+      await tx
+        .update(positions)
+        .set({
+          qty: String(newQty),
+          avgCost: newAvg.toFixed(4),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(positions.accountId, account.id),
+            eq(positions.instrumentId, instrumentId),
+          ),
+        );
+    } else {
+      await tx.insert(positions).values({
+        accountId: account.id,
+        instrumentId,
+        qty: String(qty),
+        avgCost: price.toFixed(4),
+      });
+    }
+  } else {
+    const held = Number(position?.qty ?? 0);
+    if (held < qty) throw new TradeError("Insufficient position");
+
+    await tx
+      .update(accounts)
+      .set({ cashBalance: sql`${accounts.cashBalance} + ${notional}` })
+      .where(eq(accounts.id, account.id));
+
+    const remaining = held - qty;
+    if (remaining === 0) {
+      await tx
+        .delete(positions)
+        .where(
+          and(
+            eq(positions.accountId, account.id),
+            eq(positions.instrumentId, instrumentId),
+          ),
+        );
+    } else {
+      await tx
+        .update(positions)
+        .set({ qty: String(remaining), updatedAt: new Date() })
+        .where(
+          and(
+            eq(positions.accountId, account.id),
+            eq(positions.instrumentId, instrumentId),
+          ),
+        );
+    }
+  }
+
+  let orderId = args.existingOrderId;
+  if (orderId) {
+    await tx
+      .update(orders)
+      .set({
+        status: "filled",
+        filledQty: String(qty),
+        avgFillPrice: price.toFixed(4),
+        filledAt: new Date(),
+      })
+      .where(eq(orders.id, orderId));
+  } else {
+    const [created] = await tx
+      .insert(orders)
+      .values({
+        accountId: account.id,
+        instrumentId,
+        side,
+        type: args.type,
+        qty: String(qty),
+        limitPrice:
+          args.limitPrice == null ? null : String(args.limitPrice),
+        status: "filled",
+        filledQty: String(qty),
+        avgFillPrice: price.toFixed(4),
+        filledAt: new Date(),
+      })
+      .returning();
+    orderId = created.id;
+  }
+
+  await tx.insert(fills).values({
+    orderId,
+    qty: String(qty),
+    price: price.toFixed(4),
+  });
+
+  await tx.insert(cashLedger).values({
+    accountId: account.id,
+    delta: (side === "buy" ? -notional : notional).toFixed(2),
+    reason: "trade",
+    refId: orderId,
+  });
+
+  return {
+    orderId,
+    side,
+    status: "filled" as const,
+    qty,
+    filledQty: qty,
+    avgFillPrice: price,
+  };
+}
+
+/**
+ * Fill crossed limit orders against the latest quotes. Called by the poller
+ * after every quote refresh (and safe to call repeatedly).
+ */
+export async function matchOpenOrders(limit = 200) {
+  const db = getDb();
+
+  const rows = await db
+    .select({ order: orders, quote: quotes })
+    .from(orders)
+    .innerJoin(quotes, eq(quotes.instrumentId, orders.instrumentId))
+    .where(and(eq(orders.status, "open"), eq(orders.type, "limit")))
+    .limit(limit);
+
+  let filled = 0;
+  const errors: string[] = [];
+
+  for (const { order, quote } of rows) {
+    const price = Number(quote.price);
+    const limitPrice = Number(order.limitPrice);
+    const crossed =
+      order.side === "buy" ? price <= limitPrice : price >= limitPrice;
+    if (!crossed) continue;
+
+    try {
+      const didFill = await db.transaction(async (tx) => {
+        const [fresh] = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.id, order.id))
+          .for("update");
+        if (!fresh || fresh.status !== "open") return false;
+
+        const [account] = await tx
+          .select()
+          .from(accounts)
+          .where(eq(accounts.id, fresh.accountId))
+          .for("update");
+        if (!account) return false;
+
+        await fillWithin(tx, {
+          account,
+          instrumentId: fresh.instrumentId,
+          side: fresh.side,
+          qty: Number(fresh.qty),
+          price,
+          limitPrice: fresh.limitPrice ? Number(fresh.limitPrice) : null,
+          type: "limit",
+          existingOrderId: fresh.id,
+        });
+        return true;
+      });
+      if (didFill) filled++;
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  return { checked: rows.length, filled, errors: errors.slice(0, 5) };
+}
+
+export async function cancelOrder(playerId: string, orderId: string) {
+  const db = getDb();
+  const accountIds = db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(eq(accounts.playerId, playerId));
+
+  const cancelled = await db
+    .update(orders)
+    .set({ status: "cancelled" })
+    .where(
+      and(
+        eq(orders.id, orderId),
+        eq(orders.status, "open"),
+        inArray(orders.accountId, accountIds),
+      ),
+    )
+    .returning({ id: orders.id });
+
+  if (cancelled.length === 0) {
+    throw new TradeError("Order not found or not open");
+  }
+  return { cancelled: cancelled[0].id };
+}
+
+export async function getPortfolio(playerId: string) {
+  const db = getDb();
+
+  const accountRows = await db
+    .select()
+    .from(accounts)
+    .where(eq(accounts.playerId, playerId));
+
+  const positionRows = await db
+    .select({ position: positions, instrument: instruments, quote: quotes })
+    .from(positions)
+    .innerJoin(accounts, eq(accounts.id, positions.accountId))
+    .innerJoin(instruments, eq(instruments.id, positions.instrumentId))
+    .leftJoin(quotes, eq(quotes.instrumentId, positions.instrumentId))
+    .where(eq(accounts.playerId, playerId));
+
+  return {
+    accounts: accountRows.map((a) => ({
+      id: a.id,
+      currency: a.currency,
+      cash: Number(a.cashBalance),
+    })),
+    positions: positionRows.map(({ position, instrument, quote }) => {
+      const qty = Number(position.qty);
+      const avgCost = Number(position.avgCost);
+      const ltp = quote ? Number(quote.price) : null;
+      const prevClose = quote?.prevClose ? Number(quote.prevClose) : null;
+      return {
+        symbol: instrument.symbol,
+        name: instrument.name,
+        market: instrument.marketCode as MarketCode,
+        currency: instrument.currency,
+        qty,
+        avgCost,
+        ltp,
+        marketValue: ltp == null ? null : qty * ltp,
+        pnl: ltp == null ? null : (ltp - avgCost) * qty,
+        dayPnl:
+          ltp == null || prevClose == null ? null : (ltp - prevClose) * qty,
+        dayPct:
+          ltp == null || !prevClose
+            ? null
+            : ((ltp - prevClose) / prevClose) * 100,
+      };
+    }),
+  };
+}
+
+export async function getPlayerOrders(playerId: string, limit = 50) {
+  const db = getDb();
+  return db
+    .select({ order: orders, instrument: instruments, account: accounts })
+    .from(orders)
+    .innerJoin(accounts, eq(accounts.id, orders.accountId))
+    .innerJoin(instruments, eq(instruments.id, orders.instrumentId))
+    .where(eq(accounts.playerId, playerId))
+    .orderBy(desc(orders.createdAt))
+    .limit(limit);
+}
