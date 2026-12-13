@@ -7,6 +7,7 @@ import { Sparkline } from "@/components/ui/sparkline";
 import { OrderTicket } from "@/components/app/order-ticket";
 import { toggleWatchlistAction } from "@/app/actions/trade";
 import { spark } from "@/lib/mock/market";
+import { useLiveQuotes } from "@/hooks/use-live-quotes";
 import type { MarketCode } from "@/lib/markets";
 import { cn, money } from "@/lib/utils";
 
@@ -66,6 +67,7 @@ export function MarketExplorer({
   const [query, setQuery] = useState("");
   const [visible, setVisible] = useState(50);
   const [ticket, setTicket] = useState<ExplorerInstrument | null>(null);
+  const { quotes: liveQuotes, status: streamStatus } = useLiveQuotes();
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -102,17 +104,32 @@ export function MarketExplorer({
             </button>
           ))}
         </div>
-        <div className="flex h-8 min-w-[210px] items-center gap-2 rounded-lg border border-line bg-white/[0.02] px-2.5 text-white/30 transition-colors focus-within:border-mint/30">
-          <Search className="size-3.5" />
-          <input
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setVisible(50);
-            }}
-            placeholder="Search instruments…"
-            className="h-full w-full bg-transparent text-xs text-white/80 outline-none placeholder:text-white/30"
-          />
+        <div className="flex items-center gap-2">
+          <span className="flex items-center gap-1.5 rounded-md border border-line px-2 py-1.5 text-[9px] font-medium uppercase tracking-wider text-white/40">
+            <span
+              className={cn(
+                "size-1.5 rounded-full",
+                streamStatus === "live"
+                  ? "animate-pulse-dot bg-up"
+                  : streamStatus === "connecting"
+                    ? "bg-amber"
+                    : "bg-down",
+              )}
+            />
+            {streamStatus === "live" ? "live tape" : streamStatus}
+          </span>
+          <div className="flex h-8 min-w-[210px] items-center gap-2 rounded-lg border border-line bg-white/[0.02] px-2.5 text-white/30 transition-colors focus-within:border-mint/30">
+            <Search className="size-3.5" />
+            <input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setVisible(50);
+              }}
+              placeholder="Search instruments…"
+              className="h-full w-full bg-transparent text-xs text-white/80 outline-none placeholder:text-white/30"
+            />
+          </div>
         </div>
       </div>
 
@@ -129,63 +146,71 @@ export function MarketExplorer({
             </tr>
           </thead>
           <tbody>
-            {rows.slice(0, visible).map((row) => (
-              <tr
-                key={row.symbol}
-                className="border-b border-line/60 text-[13px] transition-colors last:border-0 hover:bg-white/[0.02]"
-              >
-                <td className="px-5 py-3">
-                  <p className="font-mono text-[12px] text-white/90">
-                    {row.symbol}
-                  </p>
-                  <p className="text-[10px] text-white/30">
-                    {row.name} · {row.sector}
-                  </p>
-                </td>
-                <td className="px-3 py-3">
-                  <MarketBadge market={row.market} />
-                </td>
-                <td className="px-3 py-3 text-right font-mono text-white/90">
-                  {row.price == null ? "—" : money(row.price, row.currency)}
-                </td>
-                <td className="px-3 py-3 text-right">
-                  {row.changePct == null ? (
-                    <span className="text-[11px] text-white/25">no quote</span>
-                  ) : (
-                    <ChangePill value={row.changePct} />
-                  )}
-                </td>
-                <td className="px-3 py-3">
-                  <Sparkline
-                    data={
-                      row.spark.length > 1
-                        ? row.spark
-                        : spark(row.symbol, 20, (row.changePct ?? 0) / 25)
-                    }
-                    className={cn(
-                      "h-6 w-16",
-                      (row.changePct ?? 0) >= 0 ? "text-up" : "text-down",
+            {rows.slice(0, visible).map((row) => {
+              const live = liveQuotes[row.symbol];
+              const price = live?.price ?? row.price;
+              const changePct = live?.changePct ?? row.changePct;
+              const base =
+                row.spark.length > 1
+                  ? row.spark
+                  : spark(row.symbol, 20, (changePct ?? 0) / 25);
+              const trend = live ? [...base.slice(-27), live.price] : base;
+              return (
+                <tr
+                  key={row.symbol}
+                  className="border-b border-line/60 text-[13px] transition-colors last:border-0 hover:bg-white/[0.02]"
+                >
+                  <td className="px-5 py-3">
+                    <p className="font-mono text-[12px] text-white/90">
+                      {row.symbol}
+                    </p>
+                    <p className="text-[10px] text-white/30">
+                      {row.name} · {row.sector}
+                    </p>
+                  </td>
+                  <td className="px-3 py-3">
+                    <MarketBadge market={row.market} />
+                  </td>
+                  <td className="px-3 py-3 text-right font-mono text-white/90">
+                    {price == null ? "—" : money(price, row.currency)}
+                  </td>
+                  <td className="px-3 py-3 text-right">
+                    {changePct == null ? (
+                      <span className="text-[11px] text-white/25">
+                        no quote
+                      </span>
+                    ) : (
+                      <ChangePill value={changePct} />
                     )}
-                  />
-                </td>
-                <td className="px-5 py-3 text-right">
-                  <div className="flex items-center justify-end gap-1">
-                    <WatchStar
-                      instrumentId={row.id}
-                      watching={watchlist.includes(row.symbol)}
+                  </td>
+                  <td className="px-3 py-3">
+                    <Sparkline
+                      data={trend}
+                      className={cn(
+                        "h-6 w-16",
+                        (changePct ?? 0) >= 0 ? "text-up" : "text-down",
+                      )}
                     />
-                    <button
-                      type="button"
-                      onClick={() => setTicket(row)}
-                      disabled={row.price == null}
-                      className="rounded-md border border-line px-2.5 py-1 text-[11px] text-white/55 transition-colors hover:border-mint/40 hover:text-mint disabled:opacity-40"
-                    >
-                      Buy
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+                  </td>
+                  <td className="px-5 py-3 text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <WatchStar
+                        instrumentId={row.id}
+                        watching={watchlist.includes(row.symbol)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setTicket({ ...row, price })}
+                        disabled={price == null}
+                        className="rounded-md border border-line px-2.5 py-1 text-[11px] text-white/55 transition-colors hover:border-mint/40 hover:text-mint disabled:opacity-40"
+                      >
+                        Buy
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

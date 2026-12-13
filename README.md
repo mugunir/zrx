@@ -96,6 +96,13 @@ the instrument catalog grows.
 `npm run sync:instruments` imports the full catalog (~16k symbols) from NSE
 archives, the BSE bhavcopy, and Nasdaq Trader's symbol directory.
 
+### Live tape
+
+`GET /api/stream/quotes` streams quotes over SSE (session-authenticated) every
+5 seconds for ~45 seconds per connection; the browser reconnects
+automatically. The Markets explorer consumes it to update prices, day change
+and sparklines in place.
+
 `.github/workflows/poll.yml` calls the endpoint every 5 minutes during market
 hours. Add these repository secrets before enabling it:
 
@@ -170,6 +177,7 @@ with the same per-player Bearer key. Tools: `get_portfolio`, `get_quote`,
 - [x] **Phase 3** — invite-based auth, dashboard/markets/leaderboard wired to the DB, FX conversion, session shell
 - [x] **Phase 4** — MCP endpoint, agent + watchlist management UI, in-app order ticket, daily snapshot cron
 - [x] **Phase 5** — full exchange catalogs, GTT orders (UI + REST + MCP)
-- [ ] **Next** — order ticket on the dashboard, agent-vs-agent seasons, WebSocket price stream, mobile polish
+- [x] **Phase 6** — live SSE quote stream in the Markets explorer
+- [ ] **Next** — agent-vs-agent seasons, mobile polish
 
 > Demo data only. Nothing here is investment advice.
