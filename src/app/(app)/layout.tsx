@@ -1,5 +1,6 @@
 import { AppSidebar } from "@/components/app/sidebar";
 import { AppTopbar } from "@/components/app/topbar";
+import { MobileNav } from "@/components/app/mobile-nav";
 import { requireViewer } from "@/lib/auth/viewer";
 import { getCachedPortfolio } from "@/lib/data/portfolio";
 
@@ -35,9 +36,10 @@ export default async function AppLayout({
       />
       <div className="lg:pl-[260px]">
         <AppTopbar playerName={viewer.player.name} />
-        <main className="mx-auto w-full max-w-[1400px] px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-[1400px] px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-16">
           {children}
         </main>
+        <MobileNav />
       </div>
     </div>
   );

@@ -9,8 +9,10 @@ import { OpenOrders } from "@/components/app/open-orders";
 import { AgentActivity } from "@/components/app/agent-activity";
 import { WatchlistCard } from "@/components/app/watchlist-card";
 import { GttOrders } from "@/components/app/gtt-orders";
+import { QuickOrder } from "@/components/app/quick-order";
 import { requireViewer } from "@/lib/auth/viewer";
 import { getDashboardData } from "@/lib/data/portfolio";
+import { getTradableInstruments } from "@/lib/data/markets";
 import { spark } from "@/lib/mock/market";
 import { inr } from "@/lib/utils";
 
@@ -18,7 +20,10 @@ export const metadata = { title: "Dashboard" };
 
 export default async function DashboardPage() {
   const viewer = await requireViewer();
-  const data = await getDashboardData(viewer.player.id);
+  const [data, tradable] = await Promise.all([
+    getDashboardData(viewer.player.id),
+    getTradableInstruments(),
+  ]);
 
   return (
     <div className="space-y-4">
@@ -36,7 +41,7 @@ export default async function DashboardPage() {
         </div>
         <div className="flex gap-2">
           <Link
-            href="/markets"
+            href="#quick-order"
             className={buttonVariants({ variant: "secondary", size: "md" })}
           >
             <Plus className="size-4" />
@@ -101,6 +106,7 @@ export default async function DashboardPage() {
       <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
         <OpenOrders orders={data.openOrders} />
         <GttOrders rows={data.gtts} />
+        <QuickOrder instruments={tradable} />
         <AgentActivity events={data.activity} />
         <WatchlistCard items={data.watchlist} />
       </div>

@@ -3,6 +3,38 @@ import { getDb } from "@/lib/db";
 import { instruments, quotes } from "@/lib/db/schema";
 import type { MarketCode } from "@/lib/markets";
 
+export type TradableInstrument = {
+  symbol: string;
+  name: string;
+  market: MarketCode;
+  currency: "INR" | "USD";
+  price: number;
+};
+
+/** Instruments that currently have a price (small active set). */
+export async function getTradableInstruments(
+  limit = 100,
+): Promise<TradableInstrument[]> {
+  const rows = await getDb()
+    .select({
+      symbol: instruments.symbol,
+      name: instruments.name,
+      market: instruments.marketCode,
+      currency: instruments.currency,
+      price: quotes.price,
+    })
+    .from(instruments)
+    .innerJoin(quotes, eq(quotes.instrumentId, instruments.id))
+    .orderBy(instruments.symbol)
+    .limit(limit);
+
+  return rows.map((row) => ({
+    ...row,
+    market: row.market as MarketCode,
+    price: Number(row.price),
+  }));
+}
+
 export type MarketInstrument = {
   id: string;
   symbol: string;
