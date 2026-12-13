@@ -64,6 +64,7 @@ export function MarketExplorer({
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("ALL");
   const [query, setQuery] = useState("");
+  const [visible, setVisible] = useState(50);
   const [ticket, setTicket] = useState<ExplorerInstrument | null>(null);
 
   const rows = useMemo(() => {
@@ -86,7 +87,10 @@ export function MarketExplorer({
             <button
               key={t}
               type="button"
-              onClick={() => setTab(t)}
+              onClick={() => {
+                setTab(t);
+                setVisible(50);
+              }}
               className={cn(
                 "rounded-md px-2.5 py-1 font-mono text-[10px] transition-colors",
                 t === tab
@@ -102,7 +106,10 @@ export function MarketExplorer({
           <Search className="size-3.5" />
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setVisible(50);
+            }}
             placeholder="Search instruments…"
             className="h-full w-full bg-transparent text-xs text-white/80 outline-none placeholder:text-white/30"
           />
@@ -122,7 +129,7 @@ export function MarketExplorer({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {rows.slice(0, visible).map((row) => (
               <tr
                 key={row.symbol}
                 className="border-b border-line/60 text-[13px] transition-colors last:border-0 hover:bg-white/[0.02]"
@@ -183,9 +190,20 @@ export function MarketExplorer({
         </table>
       </div>
 
-      <div className="border-t border-line px-5 py-3 text-[10px] text-white/25">
-        {rows.length} instruments · live quotes · NSE/BSE 09:15–15:30 IST ·
-        NYSE/NASDAQ 09:30–16:00 ET
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3 text-[10px] text-white/25">
+        <span>
+          {rows.length} instruments · live quotes · NSE/BSE 09:15–15:30 IST ·
+          NYSE/NASDAQ 09:30–16:00 ET
+        </span>
+        {rows.length > visible && (
+          <button
+            type="button"
+            onClick={() => setVisible((v) => v + 50)}
+            className="rounded-md border border-line px-2.5 py-1 text-[10px] text-white/50 transition-colors hover:border-mint/40 hover:text-mint"
+          >
+            Show more ({rows.length - visible} remaining)
+          </button>
+        )}
       </div>
 
       {ticket && (

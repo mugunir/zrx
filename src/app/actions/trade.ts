@@ -6,7 +6,13 @@ import { z } from "zod";
 import { requireViewer } from "@/lib/auth/viewer";
 import { getDb } from "@/lib/db";
 import { watchlistItems, watchlists } from "@/lib/db/schema";
-import { cancelOrder, placeOrder, TradeError } from "@/lib/trading/engine";
+import {
+  cancelGttOrder,
+  cancelOrder,
+  placeGttOrder,
+  placeOrder,
+  TradeError,
+} from "@/lib/trading/engine";
 
 export type TradeActionState = {
   ok: boolean;
@@ -66,6 +72,52 @@ export async function cancelOrderAction(
   } catch (error) {
     if (error instanceof TradeError) return { ok: false, error: error.message };
     return { ok: false, error: "Could not cancel order." };
+  }
+}
+
+const gttInput = z.object({
+  symbol: z.string().min(1).max(32),
+  side: z.enum(["buy", "sell"]),
+  qty: z.number().positive().max(1_000_000),
+  orderType: z.enum(["market", "limit"]),
+  limitPrice: z.number().positive().optional(),
+  triggerPrice: z.number().positive(),
+});
+
+export async function placeGttAction(
+  input: unknown,
+): Promise<TradeActionState> {
+  const viewer = await requireViewer();
+  const parsed = gttInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid GTT order." };
+
+  try {
+    const result = await placeGttOrder({
+      playerId: viewer.player.id,
+      ...parsed.data,
+    });
+    revalidateArena();
+    return {
+      ok: true,
+      message: `GTT armed: ${result.symbol} triggers ${result.triggerDirection} ${result.triggerPrice}`,
+    };
+  } catch (error) {
+    if (error instanceof TradeError) return { ok: false, error: error.message };
+    return { ok: false, error: "GTT failed. Try again." };
+  }
+}
+
+export async function cancelGttAction(
+  gttId: string,
+): Promise<TradeActionState> {
+  const viewer = await requireViewer();
+  try {
+    await cancelGttOrder(viewer.player.id, gttId);
+    revalidateArena();
+    return { ok: true, message: "GTT cancelled." };
+  } catch (error) {
+    if (error instanceof TradeError) return { ok: false, error: error.message };
+    return { ok: false, error: "Could not cancel GTT." };
   }
 }
 

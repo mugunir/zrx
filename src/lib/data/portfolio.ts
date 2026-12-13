@@ -1,10 +1,11 @@
 import { cache } from "react";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import type { MarketCode } from "@/lib/markets";
 import {
   accounts,
   fxRates,
+  gttOrders,
   instruments,
   orders,
   players,
@@ -38,7 +39,7 @@ export function toInr(
 export async function getDashboardData(playerId: string) {
   const db = getDb();
 
-  const [portfolio, fx, openOrderRows, watchlist, activity, equitySeries] =
+  const [portfolio, fx, openOrderRows, watchlist, activity, equitySeries, gttRows] =
     await Promise.all([
       getCachedPortfolio(playerId),
       getFxRate(),
@@ -55,6 +56,23 @@ export async function getDashboardData(playerId: string) {
       getWatchlist(playerId),
       getAgentActivity(playerId),
       getEquitySeries(playerId),
+      db
+        .select({ gtt: gttOrders, instrument: instruments })
+        .from(gttOrders)
+        .innerJoin(accounts, eq(accounts.id, gttOrders.accountId))
+        .innerJoin(instruments, eq(instruments.id, gttOrders.instrumentId))
+        .where(
+          and(
+            eq(accounts.playerId, playerId),
+            inArray(gttOrders.status, [
+              "active",
+              "triggered",
+              "rejected",
+            ]),
+          ),
+        )
+        .orderBy(desc(gttOrders.createdAt))
+        .limit(6),
     ]);
 
   const cashInr =
@@ -98,6 +116,19 @@ export async function getDashboardData(playerId: string) {
     watchlist,
     activity,
     equitySeries,
+    gtts: gttRows.map(({ gtt, instrument }) => ({
+      id: gtt.id,
+      symbol: instrument.symbol,
+      side: gtt.side,
+      qty: Number(gtt.qty),
+      triggerPrice: Number(gtt.triggerPrice),
+      direction: gtt.triggerDirection,
+      orderType: gtt.orderType,
+      limitPrice: gtt.limitPrice ? Number(gtt.limitPrice) : null,
+      status: gtt.status,
+      currency: instrument.currency,
+      error: gtt.lastError,
+    })),
   };
 }
 

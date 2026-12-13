@@ -5,6 +5,7 @@ import {
   accounts,
   cashLedger,
   fills,
+  gttOrders,
   instruments,
   orders,
   positions,
@@ -439,4 +440,202 @@ export async function getPlayerOrders(playerId: string, limit = 50) {
     .where(eq(accounts.playerId, playerId))
     .orderBy(desc(orders.createdAt))
     .limit(limit);
+}
+
+/* ------------------------------------------------------------------ */
+/* GTT orders (Good Till Triggered)                                     */
+/* ------------------------------------------------------------------ */
+
+export type PlaceGttInput = {
+  playerId: string;
+  symbol: string;
+  side: OrderSide;
+  qty: number;
+  orderType: OrderKind;
+  limitPrice?: number;
+  triggerPrice: number;
+  expiresAt?: Date;
+};
+
+export async function placeGttOrder(input: PlaceGttInput) {
+  if (!Number.isFinite(input.qty) || input.qty <= 0) {
+    throw new TradeError("Quantity must be positive");
+  }
+  if (!Number.isFinite(input.triggerPrice) || input.triggerPrice <= 0) {
+    throw new TradeError("Trigger price must be positive");
+  }
+  if (input.orderType === "limit" && (!input.limitPrice || input.limitPrice <= 0)) {
+    throw new TradeError("A limit price is required for limit GTT orders");
+  }
+
+  const db = getDb();
+  const [row] = await db
+    .select({ instrument: instruments, quote: quotes })
+    .from(instruments)
+    .innerJoin(quotes, eq(quotes.instrumentId, instruments.id))
+    .where(eq(instruments.symbol, input.symbol.toUpperCase()))
+    .limit(1);
+  if (!row) {
+    throw new TradeError(`Unknown or unpriced instrument: ${input.symbol}`);
+  }
+
+  const [account] = await db
+    .select()
+    .from(accounts)
+    .where(
+      and(
+        eq(accounts.playerId, input.playerId),
+        eq(accounts.currency, row.instrument.currency),
+      ),
+    )
+    .limit(1);
+  if (!account) {
+    throw new TradeError(`No ${row.instrument.currency} account for this player`);
+  }
+
+  const current = Number(row.quote.price);
+  const direction = input.triggerPrice >= current ? "above" : "below";
+
+  const [gtt] = await db
+    .insert(gttOrders)
+    .values({
+      accountId: account.id,
+      instrumentId: row.instrument.id,
+      side: input.side,
+      orderType: input.orderType,
+      qty: String(input.qty),
+      limitPrice:
+        input.limitPrice == null ? null : String(input.limitPrice),
+      triggerPrice: String(input.triggerPrice),
+      triggerDirection: direction,
+      expiresAt:
+        input.expiresAt ?? new Date(Date.now() + 365 * 24 * 3600 * 1000),
+    })
+    .returning();
+
+  return {
+    gttId: gtt.id,
+    symbol: row.instrument.symbol,
+    triggerPrice: input.triggerPrice,
+    triggerDirection: direction,
+    status: gtt.status,
+  };
+}
+
+export async function cancelGttOrder(playerId: string, gttId: string) {
+  const db = getDb();
+  const accountIds = db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(eq(accounts.playerId, playerId));
+
+  const cancelled = await db
+    .update(gttOrders)
+    .set({ status: "cancelled" })
+    .where(
+      and(
+        eq(gttOrders.id, gttId),
+        eq(gttOrders.status, "active"),
+        inArray(gttOrders.accountId, accountIds),
+      ),
+    )
+    .returning({ id: gttOrders.id });
+
+  if (cancelled.length === 0) {
+    throw new TradeError("GTT order not found or not active");
+  }
+  return { cancelled: cancelled[0].id };
+}
+
+export async function getPlayerGtts(playerId: string, limit = 20) {
+  const db = getDb();
+  return db
+    .select({ gtt: gttOrders, instrument: instruments })
+    .from(gttOrders)
+    .innerJoin(accounts, eq(accounts.id, gttOrders.accountId))
+    .innerJoin(instruments, eq(instruments.id, gttOrders.instrumentId))
+    .where(eq(accounts.playerId, playerId))
+    .orderBy(desc(gttOrders.createdAt))
+    .limit(limit);
+}
+
+/**
+ * Evaluate active GTTs against the latest quotes. Called by the poller after
+ * each quote refresh. A triggered GTT places its underlying order through
+ * the normal engine (so funds/positions are checked at trigger time).
+ */
+export async function processGttOrders(limit = 100) {
+  const db = getDb();
+
+  const rows = await db
+    .select({ gtt: gttOrders, quote: quotes, instrument: instruments })
+    .from(gttOrders)
+    .innerJoin(quotes, eq(quotes.instrumentId, gttOrders.instrumentId))
+    .innerJoin(instruments, eq(instruments.id, gttOrders.instrumentId))
+    .where(eq(gttOrders.status, "active"))
+    .limit(limit);
+
+  let triggered = 0;
+  let rejected = 0;
+  let expired = 0;
+
+  for (const { gtt, quote, instrument } of rows) {
+    if (gtt.expiresAt && gtt.expiresAt.getTime() < Date.now()) {
+      const claimed = await db
+        .update(gttOrders)
+        .set({ status: "expired" })
+        .where(and(eq(gttOrders.id, gtt.id), eq(gttOrders.status, "active")))
+        .returning({ id: gttOrders.id });
+      if (claimed.length > 0) expired++;
+      continue;
+    }
+
+    const price = Number(quote.price);
+    const trigger = Number(gtt.triggerPrice);
+    const crossed =
+      gtt.triggerDirection === "above" ? price >= trigger : price <= trigger;
+    if (!crossed) continue;
+
+    // Claim atomically so two pollers can never both trigger it.
+    const claimed = await db
+      .update(gttOrders)
+      .set({ status: "triggered", triggeredAt: new Date() })
+      .where(and(eq(gttOrders.id, gtt.id), eq(gttOrders.status, "active")))
+      .returning({ id: gttOrders.id });
+    if (claimed.length === 0) continue;
+
+    try {
+      const [account] = await db
+        .select()
+        .from(accounts)
+        .where(eq(accounts.id, gtt.accountId))
+        .limit(1);
+      if (!account) throw new TradeError("Account missing");
+
+      const result = await placeOrder({
+        playerId: account.playerId,
+        symbol: instrument.symbol,
+        side: gtt.side,
+        qty: Number(gtt.qty),
+        type: gtt.orderType,
+        limitPrice: gtt.limitPrice ? Number(gtt.limitPrice) : undefined,
+      });
+
+      await db
+        .update(gttOrders)
+        .set({ orderId: result.orderId })
+        .where(eq(gttOrders.id, gtt.id));
+      triggered++;
+    } catch (error) {
+      const message =
+        error instanceof TradeError ? error.message : "Order failed";
+      await db
+        .update(gttOrders)
+        .set({ status: "rejected", lastError: message })
+        .where(eq(gttOrders.id, gtt.id));
+      rejected++;
+    }
+  }
+
+  return { checked: rows.length, triggered, rejected, expired };
 }

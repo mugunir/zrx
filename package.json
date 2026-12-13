@@ -13,7 +13,8 @@
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/seed.ts",
     "poll": "tsx scripts/poll.ts",
-    "trade": "tsx scripts/trade.ts"
+    "trade": "tsx scripts/trade.ts",
+    "sync:instruments": "tsx scripts/sync-instruments.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

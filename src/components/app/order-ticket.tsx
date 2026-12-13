@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, Minus, Plus, X } from "lucide-react";
-import { placeOrderAction, type TradeActionState } from "@/app/actions/trade";
+import { placeGttAction, placeOrderAction, type TradeActionState } from "@/app/actions/trade";
 import { MarketBadge } from "@/components/ui/badge";
 import type { MarketCode } from "@/lib/markets";
 import { cn, money } from "@/lib/utils";
@@ -24,9 +24,11 @@ export function OrderTicket({
   onClose: () => void;
 }) {
   const [side, setSide] = useState<"buy" | "sell">("buy");
-  const [type, setType] = useState<"market" | "limit">("market");
+  const [type, setType] = useState<"market" | "limit" | "gtt">("market");
   const [qty, setQty] = useState(1);
   const [limit, setLimit] = useState(instrument.price ?? 0);
+  const [trigger, setTrigger] = useState(instrument.price ?? 0);
+  const [gttLimit, setGttLimit] = useState("");
   const [state, setState] = useState<TradeActionState | null>(null);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
@@ -37,18 +39,38 @@ export function OrderTicket({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const referencePrice = type === "limit" ? limit : (instrument.price ?? 0);
+  const gttLimitNum = Number(gttLimit);
+  const hasGttLimit =
+    gttLimit.trim() !== "" && Number.isFinite(gttLimitNum) && gttLimitNum > 0;
+  const referencePrice =
+    type === "limit"
+      ? limit
+      : type === "gtt"
+        ? hasGttLimit
+          ? gttLimitNum
+          : trigger
+        : (instrument.price ?? 0);
   const estimate = referencePrice * qty;
 
   function submit() {
     startTransition(async () => {
-      const result = await placeOrderAction({
-        symbol: instrument.symbol,
-        side,
-        qty,
-        type,
-        limitPrice: type === "limit" ? limit : undefined,
-      });
+      const result =
+        type === "gtt"
+          ? await placeGttAction({
+              symbol: instrument.symbol,
+              side,
+              qty,
+              triggerPrice: trigger,
+              orderType: hasGttLimit ? "limit" : "market",
+              limitPrice: hasGttLimit ? gttLimitNum : undefined,
+            })
+          : await placeOrderAction({
+              symbol: instrument.symbol,
+              side,
+              qty,
+              type,
+              limitPrice: type === "limit" ? limit : undefined,
+            });
       setState(result);
       if (result.ok) router.refresh();
     });
@@ -109,13 +131,13 @@ export function OrderTicket({
 
           {/* type */}
           <div className="flex items-center gap-2">
-            {(["market", "limit"] as const).map((t) => (
+            {(["market", "limit", "gtt"] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setType(t)}
                 className={cn(
-                  "rounded-full border px-3 py-1 text-[11px] capitalize transition-colors",
+                  "rounded-full border px-3 py-1 text-[11px] uppercase transition-colors",
                   type === t
                     ? "border-mint/40 bg-mint/[0.07] text-mint"
                     : "border-line text-white/35 hover:text-white/60",
@@ -125,7 +147,10 @@ export function OrderTicket({
               </button>
             ))}
             <span className="ml-auto font-mono text-[11px] text-white/40">
-              LTP {instrument.price == null ? "—" : money(instrument.price, instrument.currency)}
+              LTP{" "}
+              {instrument.price == null
+                ? "—"
+                : money(instrument.price, instrument.currency)}
             </span>
           </div>
 
@@ -180,6 +205,42 @@ export function OrderTicket({
             </div>
           )}
 
+          {/* GTT trigger */}
+          {type === "gtt" && (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <p className="mb-1.5 text-[10px] font-medium uppercase tracking-[0.16em] text-white/35">
+                  Trigger price
+                </p>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={trigger}
+                  onChange={(e) => setTrigger(Number(e.target.value))}
+                  className="h-9 w-full rounded-lg border border-line bg-white/[0.02] px-3 font-mono text-sm text-white outline-none focus:border-mint/40"
+                />
+              </div>
+              <div>
+                <p className="mb-1.5 text-[10px] font-medium uppercase tracking-[0.16em] text-white/35">
+                  Limit{" "}
+                  <span className="normal-case tracking-normal text-white/20">
+                    (optional)
+                  </span>
+                </p>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={gttLimit}
+                  placeholder="market"
+                  onChange={(e) => setGttLimit(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-line bg-white/[0.02] px-3 font-mono text-sm text-white outline-none placeholder:text-white/20 focus:border-mint/40"
+                />
+              </div>
+            </div>
+          )}
+
           <div className="flex items-center justify-between border-t border-line pt-3 text-[11px]">
             <span className="text-white/35">Estimated value</span>
             <span className="font-mono text-white/80">
@@ -211,7 +272,11 @@ export function OrderTicket({
                 : "bg-down text-ink hover:bg-[#ff7a92] hover:shadow-[0_0_28px_-6px_rgba(255,93,123,0.7)]",
             )}
           >
-            {pending ? "Placing…" : `${side} ${instrument.symbol}`}
+            {pending
+              ? "Placing…"
+              : type === "gtt"
+                ? `Arm GTT · ${instrument.symbol}`
+                : `${side} ${instrument.symbol}`}
             {!pending && <ArrowUpRight className="size-3.5" />}
           </button>
 

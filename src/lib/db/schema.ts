@@ -33,6 +33,17 @@ export const ledgerReasonEnum = pgEnum("ledger_reason", [
   "fx",
   "reset",
 ]);
+export const gttStatusEnum = pgEnum("gtt_status", [
+  "active",
+  "triggered",
+  "cancelled",
+  "expired",
+  "rejected",
+]);
+export const triggerDirectionEnum = pgEnum("trigger_direction", [
+  "above",
+  "below",
+]);
 
 /* ------------------------------------------------------------------ */
 /* Identity                                                            */
@@ -250,6 +261,38 @@ export const cashLedger = pgTable("cash_ledger", {
     .notNull()
     .defaultNow(),
 });
+
+/** Good-Till-Triggered orders: rest until the trigger price is crossed. */
+export const gttOrders = pgTable(
+  "gtt_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    instrumentId: uuid("instrument_id")
+      .notNull()
+      .references(() => instruments.id),
+    side: orderSideEnum("side").notNull(),
+    /** The order placed once triggered. */
+    orderType: orderTypeEnum("order_type").notNull(),
+    qty: numeric("qty", { precision: 20, scale: 4 }).notNull(),
+    limitPrice: numeric("limit_price", { precision: 20, scale: 4 }),
+    triggerPrice: numeric("trigger_price", { precision: 20, scale: 4 }).notNull(),
+    triggerDirection: triggerDirectionEnum("trigger_direction").notNull(),
+    status: gttStatusEnum("status").notNull().default("active"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    triggeredAt: timestamp("triggered_at", { withTimezone: true }),
+    orderId: uuid("order_id").references(() => orders.id, {
+      onDelete: "set null",
+    }),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("gtt_account_status_idx").on(t.accountId, t.status)],
+);
 
 /* ------------------------------------------------------------------ */
 /* Extras                                                              */

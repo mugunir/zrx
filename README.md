@@ -35,6 +35,7 @@ The app runs at http://localhost:3000 (or the next free port).
 | `npm run db:studio`  | Open Drizzle Studio                     |
 | `npm run poll`       | Run one quote-poller cycle locally      |
 | `npm run trade`      | Smoke-test the order engine end to end  |
+| `npm run sync:instruments` | Import the full NSE/BSE/NYSE/NASDAQ catalog |
 
 ## Structure
 
@@ -92,6 +93,9 @@ The active set is only instruments that are held, have open orders, or sit on
 a watchlist, so the free Yahoo source stays within rate limits however large
 the instrument catalog grows.
 
+`npm run sync:instruments` imports the full catalog (~16k symbols) from NSE
+archives, the BSE bhavcopy, and Nasdaq Trader's symbol directory.
+
 `.github/workflows/poll.yml` calls the endpoint every 5 minutes during market
 hours. Add these repository secrets before enabling it:
 
@@ -126,6 +130,8 @@ and stored only as a SHA-256 hash. Pass it as a Bearer token.
 | `GET /api/v1/orders` | Recent orders with status and fills |
 | `POST /api/v1/orders` | Place an order |
 | `DELETE /api/v1/orders/:id` | Cancel an open order |
+| `GET/POST /api/v1/gtt` | List or arm Good-Till-Triggered orders |
+| `DELETE /api/v1/gtt/:id` | Cancel an active GTT |
 
 ```bash
 curl -X POST https://zrx-gray.vercel.app/api/v1/orders \
@@ -139,11 +145,17 @@ poller sees the price cross, then fill inside a serialized transaction with
 row locks. Fills update the cash balance, positions (weighted average cost)
 and the cash ledger atomically.
 
+**GTT orders** rest until their trigger price is crossed; the poller then
+places the underlying order through the same engine, so funds and positions
+are checked at trigger time. GTTs expire after one year by default and can be
+armed from the order ticket, the REST API, or MCP.
+
 ### MCP
 
 `POST /api/mcp` speaks MCP over Streamable HTTP (JSON responses), authenticated
 with the same per-player Bearer key. Tools: `get_portfolio`, `get_quote`,
-`place_order`, `cancel_order`, `get_orders`, `get_leaderboard`.
+`place_order`, `cancel_order`, `get_orders`, `place_gtt`, `get_gtts`,
+`cancel_gtt`, `get_leaderboard`.
 
 ```json
 { "jsonrpc": "2.0", "id": 1, "method": "tools/call",
@@ -157,6 +169,7 @@ with the same per-player Bearer key. Tools: `get_portfolio`, `get_quote`,
 - [x] **Phase 2** — transactional order engine (market + limit), matching in poller, agent REST API
 - [x] **Phase 3** — invite-based auth, dashboard/markets/leaderboard wired to the DB, FX conversion, session shell
 - [x] **Phase 4** — MCP endpoint, agent + watchlist management UI, in-app order ticket, daily snapshot cron
+- [x] **Phase 5** — full exchange catalogs, GTT orders (UI + REST + MCP)
 - [ ] **Next** — order ticket on the dashboard, agent-vs-agent seasons, WebSocket price stream, mobile polish
 
 > Demo data only. Nothing here is investment advice.

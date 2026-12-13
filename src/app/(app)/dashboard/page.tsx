@@ -8,6 +8,7 @@ import { PositionsTable } from "@/components/app/positions-table";
 import { OpenOrders } from "@/components/app/open-orders";
 import { AgentActivity } from "@/components/app/agent-activity";
 import { WatchlistCard } from "@/components/app/watchlist-card";
+import { GttOrders } from "@/components/app/gtt-orders";
 import { requireViewer } from "@/lib/auth/viewer";
 import { getDashboardData } from "@/lib/data/portfolio";
 import { spark } from "@/lib/mock/market";
@@ -99,6 +100,7 @@ export default async function DashboardPage() {
 
       <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
         <OpenOrders orders={data.openOrders} />
+        <GttOrders rows={data.gtts} />
         <AgentActivity events={data.activity} />
         <WatchlistCard items={data.watchlist} />
       </div>

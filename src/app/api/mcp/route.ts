@@ -5,9 +5,12 @@ import { getDb } from "@/lib/db";
 import { instruments, quotes } from "@/lib/db/schema";
 import { getLeaderboard } from "@/lib/data/leaderboard";
 import {
+  cancelGttOrder,
   cancelOrder,
+  getPlayerGtts,
   getPlayerOrders,
   getPortfolio,
+  placeGttOrder,
   placeOrder,
   TradeError,
 } from "@/lib/trading/engine";
@@ -82,6 +85,39 @@ const TOOLS = [
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
+    name: "place_gtt",
+    description:
+      "Arm a Good-Till-Triggered order: it rests until the trigger price is crossed, then places the underlying order.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        symbol: { type: "string" },
+        side: { type: "string", enum: ["buy", "sell"] },
+        qty: { type: "number", exclusiveMinimum: 0 },
+        orderType: { type: "string", enum: ["market", "limit"] },
+        limitPrice: { type: "number", exclusiveMinimum: 0 },
+        triggerPrice: { type: "number", exclusiveMinimum: 0 },
+      },
+      required: ["symbol", "side", "qty", "orderType", "triggerPrice"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_gtts",
+    description: "Your GTT orders with status.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "cancel_gtt",
+    description: "Cancel an active GTT order by id.",
+    inputSchema: {
+      type: "object",
+      properties: { gttId: { type: "string" } },
+      required: ["gttId"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "get_leaderboard",
     description: "Season standings across all human and agent players.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -94,6 +130,15 @@ const placeOrderArgs = z.object({
   qty: z.number().positive().max(1_000_000),
   type: z.enum(["market", "limit"]),
   limitPrice: z.number().positive().optional(),
+});
+
+const gttArgs = z.object({
+  symbol: z.string().min(1).max(32),
+  side: z.enum(["buy", "sell"]),
+  qty: z.number().positive().max(1_000_000),
+  orderType: z.enum(["market", "limit"]),
+  limitPrice: z.number().positive().optional(),
+  triggerPrice: z.number().positive(),
 });
 
 async function callTool(
@@ -157,6 +202,36 @@ async function callTool(
         createdAt: order.createdAt,
       }));
     }
+
+    case "place_gtt": {
+      const parsed = gttArgs.safeParse(args);
+      if (!parsed.success) {
+        throw new TradeError(
+          parsed.error.issues.map((i) => i.message).join("; "),
+        );
+      }
+      return placeGttOrder({ playerId, ...parsed.data });
+    }
+
+    case "get_gtts": {
+      const rows = await getPlayerGtts(playerId, 20);
+      return rows.map(({ gtt, instrument }) => ({
+        id: gtt.id,
+        symbol: instrument.symbol,
+        side: gtt.side,
+        orderType: gtt.orderType,
+        qty: Number(gtt.qty),
+        limitPrice: gtt.limitPrice ? Number(gtt.limitPrice) : null,
+        triggerPrice: Number(gtt.triggerPrice),
+        triggerDirection: gtt.triggerDirection,
+        status: gtt.status,
+        lastError: gtt.lastError,
+        createdAt: gtt.createdAt,
+      }));
+    }
+
+    case "cancel_gtt":
+      return cancelGttOrder(playerId, String(args.gttId ?? ""));
 
     case "get_leaderboard":
       return (await getLeaderboard()).slice(0, 10);
