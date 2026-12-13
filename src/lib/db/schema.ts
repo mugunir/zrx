@@ -377,6 +377,8 @@ export const seasonEntries = pgTable(
       .notNull()
       .references(() => players.id, { onDelete: "cascade" }),
     startEquity: numeric("start_equity", { precision: 20, scale: 2 }).notNull(),
+    /** Frozen when the season ends, so standings survive forever. */
+    endEquity: numeric("end_equity", { precision: 20, scale: 2 }),
     joinedAt: timestamp("joined_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

@@ -1,0 +1,1 @@
+ALTER TABLE "season_entries" ADD COLUMN "end_equity" numeric(20, 2);

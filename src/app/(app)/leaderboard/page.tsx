@@ -2,7 +2,7 @@ import { Flame } from "lucide-react";
 import { LeaderboardTable } from "@/components/app/leaderboard-table";
 import { PlayerAvatar } from "@/components/app/player-avatar";
 import { getLeaderboard } from "@/lib/data/leaderboard";
-import { getSeasonStandings, seasonDaysLeft } from "@/lib/data/seasons";
+import { getSeasonStandings, getSeasonHistory, seasonDaysLeft } from "@/lib/data/seasons";
 import { requireViewer } from "@/lib/auth/viewer";
 import { cn, inr } from "@/lib/utils";
 
@@ -13,9 +13,10 @@ const dateFmt = (date: Date) =>
 
 export default async function LeaderboardPage() {
   await requireViewer();
-  const [players, seasonData] = await Promise.all([
+  const [players, seasonData, history] = await Promise.all([
     getLeaderboard(),
     getSeasonStandings(),
+    getSeasonHistory(),
   ]);
 
   const daysLeft = seasonData
@@ -163,6 +164,67 @@ export default async function LeaderboardPage() {
           </div>
 
           <LeaderboardTable players={players} />
+        </>
+      )}
+
+      {history.length > 0 && (
+        <>
+          <div className="flex items-center justify-between pt-2">
+            <h2 className="text-sm font-medium text-white">Past seasons</h2>
+            <span className="text-[10px] uppercase tracking-wider text-white/25">
+              hall of fame
+            </span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {history.map((season) => (
+              <div
+                key={season.id}
+                className="rounded-2xl border border-line bg-surface/60 p-4"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-[13px] font-medium text-white">
+                    {season.name}
+                  </p>
+                  <span className="rounded-full border border-line bg-white/[0.03] px-2 py-0.5 text-[9px] uppercase tracking-wider text-white/30">
+                    ended
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[10px] text-white/30">
+                  {dateFmt(new Date(season.startsAt))} →{" "}
+                  {dateFmt(new Date(season.endsAt))}
+                </p>
+                <div className="mt-3 space-y-1.5">
+                  {season.standings.length === 0 && (
+                    <p className="text-[10px] text-white/25">
+                      No frozen standings.
+                    </p>
+                  )}
+                  {season.standings.map((entry, i) => (
+                    <div
+                      key={entry.name}
+                      className="flex items-center gap-2 text-[11px]"
+                    >
+                      <span className="w-4 font-mono text-white/25">
+                        {i + 1}
+                      </span>
+                      <span className="flex-1 truncate text-white/70">
+                        {entry.name}
+                      </span>
+                      <span
+                        className={cn(
+                          "font-mono",
+                          entry.returnPct >= 0 ? "text-up" : "text-down",
+                        )}
+                      >
+                        {entry.returnPct >= 0 ? "+" : ""}
+                        {entry.returnPct.toFixed(1)}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         </>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { runSnapshots } from "@/lib/market-data/snapshots";
+import { finalizeExpiredSeasons } from "@/lib/data/seasons";
 
 export const maxDuration = 60;
 
@@ -15,7 +16,9 @@ async function handle(request: Request) {
   }
 
   try {
-    return Response.json({ ok: true, ...(await runSnapshots()) });
+    const snapshots = await runSnapshots();
+    const seasons = await finalizeExpiredSeasons();
+    return Response.json({ ok: true, ...snapshots, seasons });
   } catch (error) {
     return Response.json(
       {

@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, lte } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lte } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { players, seasonEntries, seasons, users } from "@/lib/db/schema";
 import { getLeaderboard, type LeaderboardPlayer } from "./leaderboard";
@@ -112,5 +112,126 @@ export async function endSeason(seasonId: string) {
     .set({ endsAt: new Date() })
     .where(eq(seasons.id, seasonId))
     .returning();
+  if (season) await finalizeSeason(season.id);
   return season ?? null;
+}
+
+/**
+ * Freeze final equity for every entry of a season. Idempotent: entries that
+ * already have an end equity are left alone.
+ */
+export async function finalizeSeason(seasonId: string) {
+  const db = getDb();
+  const [entries, leaderboard] = await Promise.all([
+    db
+      .select()
+      .from(seasonEntries)
+      .where(eq(seasonEntries.seasonId, seasonId)),
+    getLeaderboard(),
+  ]);
+
+  const current = new Map(leaderboard.map((p) => [p.id, p]));
+  let updated = 0;
+
+  for (const entry of entries) {
+    if (entry.endEquity != null) continue;
+    const equity = current.get(entry.playerId)?.equityInr;
+    if (equity == null) continue;
+    await db
+      .update(seasonEntries)
+      .set({ endEquity: equity.toFixed(2) })
+      .where(
+        and(
+          eq(seasonEntries.seasonId, seasonId),
+          eq(seasonEntries.playerId, entry.playerId),
+        ),
+      );
+    updated++;
+  }
+
+  return { entries: entries.length, updated };
+}
+
+/** Called from the daily cron so expired seasons keep their standings. */
+export async function finalizeExpiredSeasons() {
+  const expired = await getDb()
+    .select({ id: seasons.id })
+    .from(seasons)
+    .where(lte(seasons.endsAt, new Date()));
+
+  let finalized = 0;
+  for (const season of expired) {
+    const result = await finalizeSeason(season.id);
+    if (result.updated > 0) finalized++;
+  }
+  return { seasons: expired.length, finalized };
+}
+
+export type SeasonHistoryRow = {
+  id: string;
+  name: string;
+  startsAt: string;
+  endsAt: string;
+  standings: Array<{
+    name: string;
+    kind: "human" | "agent";
+    startEquity: number;
+    endEquity: number;
+    returnPct: number;
+  }>;
+};
+
+/** Ended seasons with their frozen top-3 standings. */
+export async function getSeasonHistory(
+  limit = 5,
+): Promise<SeasonHistoryRow[]> {
+  const db = getDb();
+
+  const seasonRows = await db
+    .select()
+    .from(seasons)
+    .where(lte(seasons.endsAt, new Date()))
+    .orderBy(desc(seasons.endsAt))
+    .limit(limit);
+
+  if (seasonRows.length === 0) return [];
+
+  const entryRows = await db
+    .select({ entry: seasonEntries, player: players })
+    .from(seasonEntries)
+    .innerJoin(players, eq(players.id, seasonEntries.playerId))
+    .where(
+      inArray(
+        seasonEntries.seasonId,
+        seasonRows.map((s) => s.id),
+      ),
+    );
+
+  return seasonRows.map((season) => {
+    const standings = entryRows
+      .filter(
+        ({ entry }) => entry.seasonId === season.id && entry.endEquity != null,
+      )
+      .map(({ entry, player }) => {
+        const start = Number(entry.startEquity);
+        const end = Number(entry.endEquity);
+        return {
+          name: player.name,
+          kind: player.type,
+          startEquity: start,
+          endEquity: end,
+          returnPct: start > 0 ? ((end - start) / start) * 100 : 0,
+        };
+      })
+      .sort((a, b) => b.returnPct - a.returnPct)
+      .slice(0, 3);
+
+    return {
+      id: season.id,
+      name: season.name,
+      startsAt: season.startsAt.toISOString(),
+      endsAt: season.endsAt.toISOString(),
+      standings,
+    };
+  });
 }
