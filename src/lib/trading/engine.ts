@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import type { MarketCode } from "@/lib/markets";
+import { getOrRefreshQuote } from "@/lib/market-data/quotes";
 import {
   accounts,
   cashLedger,
@@ -13,9 +14,6 @@ import {
 } from "@/lib/db/schema";
 
 export class TradeError extends Error {}
-
-/** Quotes older than this are considered stale and can't fill orders. */
-const MAX_QUOTE_AGE_MS = 30 * 60 * 1000;
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -60,19 +58,20 @@ export async function placeOrder(
   const db = getDb();
 
   const [row] = await db
-    .select({ instrument: instruments, quote: quotes })
+    .select({ instrument: instruments })
     .from(instruments)
-    .innerJoin(quotes, eq(quotes.instrumentId, instruments.id))
     .where(eq(instruments.symbol, input.symbol.toUpperCase()))
     .limit(1);
 
   if (!row) {
-    throw new TradeError(`Unknown or unpriced instrument: ${input.symbol}`);
+    throw new TradeError(`Unknown instrument: ${input.symbol}`);
   }
-  const { instrument, quote } = row;
+  const instrument = row.instrument;
 
-  if (Date.now() - quote.polledAt.getTime() > MAX_QUOTE_AGE_MS) {
-    throw new TradeError("Quote is stale - wait for the next poll");
+  // Priced on demand if this symbol isn't in the polled active set.
+  const quote = await getOrRefreshQuote(instrument);
+  if (!quote) {
+    throw new TradeError("No price available for this instrument right now");
   }
 
   const marketPrice = Number(quote.price);
@@ -470,13 +469,18 @@ export async function placeGttOrder(input: PlaceGttInput) {
 
   const db = getDb();
   const [row] = await db
-    .select({ instrument: instruments, quote: quotes })
+    .select({ instrument: instruments })
     .from(instruments)
-    .innerJoin(quotes, eq(quotes.instrumentId, instruments.id))
     .where(eq(instruments.symbol, input.symbol.toUpperCase()))
     .limit(1);
   if (!row) {
-    throw new TradeError(`Unknown or unpriced instrument: ${input.symbol}`);
+    throw new TradeError(`Unknown instrument: ${input.symbol}`);
+  }
+  const instrument = row.instrument;
+
+  const quote = await getOrRefreshQuote(instrument);
+  if (!quote) {
+    throw new TradeError("No price available for this instrument right now");
   }
 
   const [account] = await db
@@ -485,22 +489,22 @@ export async function placeGttOrder(input: PlaceGttInput) {
     .where(
       and(
         eq(accounts.playerId, input.playerId),
-        eq(accounts.currency, row.instrument.currency),
+        eq(accounts.currency, instrument.currency),
       ),
     )
     .limit(1);
   if (!account) {
-    throw new TradeError(`No ${row.instrument.currency} account for this player`);
+    throw new TradeError(`No ${instrument.currency} account for this player`);
   }
 
-  const current = Number(row.quote.price);
+  const current = Number(quote.price);
   const direction = input.triggerPrice >= current ? "above" : "below";
 
   const [gtt] = await db
     .insert(gttOrders)
     .values({
       accountId: account.id,
-      instrumentId: row.instrument.id,
+      instrumentId: instrument.id,
       side: input.side,
       orderType: input.orderType,
       qty: String(input.qty),
@@ -515,7 +519,7 @@ export async function placeGttOrder(input: PlaceGttInput) {
 
   return {
     gttId: gtt.id,
-    symbol: row.instrument.symbol,
+    symbol: instrument.symbol,
     triggerPrice: input.triggerPrice,
     triggerDirection: direction,
     status: gtt.status,

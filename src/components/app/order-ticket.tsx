@@ -112,7 +112,7 @@ export function OrderForm({ instrument }: { instrument: TicketInstrument }) {
         <span className="ml-auto font-mono text-[11px] text-white/40">
           LTP{" "}
           {instrument.price == null
-            ? "—"
+            ? "on demand"
             : money(instrument.price, instrument.currency)}
         </span>
       </div>
@@ -207,7 +207,9 @@ export function OrderForm({ instrument }: { instrument: TicketInstrument }) {
       <div className="flex items-center justify-between border-t border-line pt-3 text-[11px]">
         <span className="text-white/35">Estimated value</span>
         <span className="font-mono text-white/80">
-          {money(estimate, instrument.currency)}
+          {instrument.price == null && type === "market"
+            ? "at market"
+            : money(estimate, instrument.currency)}
         </span>
       </div>
 
@@ -227,7 +229,7 @@ export function OrderForm({ instrument }: { instrument: TicketInstrument }) {
       <button
         type="button"
         onClick={submit}
-        disabled={pending || instrument.price == null}
+        disabled={pending}
         className={cn(
           "flex w-full items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-semibold uppercase tracking-wider transition-all disabled:opacity-50",
           side === "buy"

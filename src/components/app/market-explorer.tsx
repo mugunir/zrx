@@ -205,8 +205,7 @@ export function MarketExplorer({
                       <button
                         type="button"
                         onClick={() => setTicket({ ...row, price })}
-                        disabled={price == null}
-                        className="rounded-md border border-line px-2.5 py-1 text-[11px] text-white/55 transition-colors hover:border-mint/40 hover:text-mint disabled:opacity-40"
+                        className="rounded-md border border-line px-2.5 py-1 text-[11px] text-white/55 transition-colors hover:border-mint/40 hover:text-mint"
                       >
                         Buy
                       </button>
@@ -221,8 +220,8 @@ export function MarketExplorer({
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3 text-[10px] text-white/25">
         <span>
-          {rows.length} instruments · live quotes · NSE/BSE 09:15–15:30 IST ·
-          NYSE/NASDAQ 09:30–16:00 ET
+          {rows.length} instruments · NSE/BSE 09:15–15:30 IST · NYSE/NASDAQ
+          09:30–16:00 ET · unpriced symbols fetch a quote on demand
         </span>
         {rows.length > visible && (
           <button
