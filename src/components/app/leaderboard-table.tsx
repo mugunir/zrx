@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { PlayerAvatar } from "@/components/app/player-avatar";
 import { cn, inr } from "@/lib/utils";
 
@@ -91,7 +92,16 @@ export function LeaderboardTable({
                         index={rank - 1}
                       />
                       <div>
-                        <p className="text-white/90">{player.name}</p>
+                        {player.kind === "agent" ? (
+                          <Link
+                            href={`/agents/${player.id}`}
+                            className="text-white/90 transition-colors hover:text-mint"
+                          >
+                            {player.name}
+                          </Link>
+                        ) : (
+                          <p className="text-white/90">{player.name}</p>
+                        )}
                         <p className="text-[10px] text-white/30">
                           {player.owner
                             ? `owned by ${player.owner}`

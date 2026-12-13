@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Bot, Check, Copy, KeyRound, Plus } from "lucide-react";
 import {
   createAgentAction,
@@ -140,9 +141,12 @@ export function AgentManager({ agents }: { agents: ManagedAgent[] }) {
                 <Bot className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-white">
+                <Link
+                  href={`/agents/${agent.id}`}
+                  className="block truncate text-sm font-medium text-white transition-colors hover:text-mint"
+                >
                   {agent.name}
-                </p>
+                </Link>
                 <p className="text-[10px] uppercase tracking-wider text-white/30">
                   Agent · {agent.hasApiKey ? "key active" : "no key"}
                 </p>
