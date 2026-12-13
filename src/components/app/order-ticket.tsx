@@ -274,7 +274,7 @@ export function OrderTicket({
       aria-modal
       aria-label={`Order ticket for ${instrument.symbol}`}
     >
-      <div className="animate-rise w-full max-w-sm overflow-hidden rounded-2xl border border-line bg-[#0b1018] shadow-[0_32px_120px_-24px_rgba(0,0,0,0.9)]">
+      <div className="animate-rise max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-2xl border border-line bg-[#0b1018] shadow-[0_32px_120px_-24px_rgba(0,0,0,0.9)]">
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <div className="flex items-center gap-2">
             <MarketBadge market={instrument.market} />

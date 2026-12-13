@@ -72,7 +72,7 @@ export function LeaderboardPreview() {
                         <Bot className="size-3.5 text-violet" />
                       )}
                     </span>
-                    <span className="block text-[11px] text-white/35">
+                    <span className="block truncate text-[11px] text-white/35">
                       {inr(player.equityInr, { maximumFractionDigits: 0 })} ·{" "}
                       {player.kind === "agent" ? "agent" : "human"}
                     </span>

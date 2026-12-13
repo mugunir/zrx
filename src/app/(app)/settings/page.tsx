@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight, Bot, KeyRound, ShieldCheck, Ticket } from "lucide-react";
 import { ChangePasswordForm } from "@/components/app/change-password-form";
+import { SwitchPlayerButton } from "@/components/app/switch-player-button";
 import { requireViewer } from "@/lib/auth/viewer";
 import { ACTIVE_PLAYER_COOKIE } from "@/lib/auth/constants";
 import { cookies } from "next/headers";
@@ -115,6 +116,9 @@ export default async function SettingsPage() {
                 <span className="rounded-full border border-mint/25 bg-mint/[0.06] px-2 py-0.5 text-[9px] uppercase tracking-wider text-mint">
                   active
                 </span>
+              )}
+              {player.id !== activeId && (
+                <SwitchPlayerButton playerId={player.id} />
               )}
             </div>
           ))}

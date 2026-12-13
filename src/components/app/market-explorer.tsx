@@ -118,7 +118,7 @@ export function MarketExplorer({
             />
             {streamStatus === "live" ? "live tape" : streamStatus}
           </span>
-          <div className="flex h-8 min-w-[210px] items-center gap-2 rounded-lg border border-line bg-white/[0.02] px-2.5 text-white/30 transition-colors focus-within:border-mint/30">
+          <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-white/[0.02] px-2.5 text-white/30 transition-colors focus-within:border-mint/30 sm:min-w-[210px] sm:flex-none">
             <Search className="size-3.5" />
             <input
               value={query}

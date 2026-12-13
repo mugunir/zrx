@@ -32,11 +32,18 @@ export function MobileNav() {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "flex flex-col items-center gap-1 py-2.5 text-[9px] font-medium transition-colors",
+                "relative flex flex-col items-center gap-1 py-2.5 text-[9px] font-medium transition-colors",
                 active ? "text-mint" : "text-white/35 hover:text-white/70",
               )}
             >
+              {active && (
+                <span
+                  aria-hidden
+                  className="absolute -top-px h-px w-8 bg-gradient-to-r from-transparent via-mint to-transparent"
+                />
+              )}
               <item.icon
                 className={cn(
                   "size-[18px]",
