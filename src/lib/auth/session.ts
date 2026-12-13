@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { io } from "next/cache";
 
 const COOKIE_NAME = "zrx_session";
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
@@ -55,6 +56,9 @@ export async function createSessionCookie(userId: string) {
 }
 
 export async function getSession() {
+  // Mark request-time before the Date.now() expiry check so Cache Components
+  // never tries to bake a session into a prerendered shell.
+  await io();
   const store = await cookies();
   const token = store.get(COOKIE_NAME)?.value;
   return token ? parseSession(token) : null;
