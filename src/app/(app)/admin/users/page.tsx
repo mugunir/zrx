@@ -7,7 +7,7 @@ import { players, users } from "@/lib/db/schema";
 export const metadata = { title: "Members" };
 
 export default async function MembersAdminPage() {
-  await requireAdmin();
+  const viewer = await requireAdmin();
 
   const rows = await getDb()
     .select({
@@ -38,6 +38,7 @@ export default async function MembersAdminPage() {
       </div>
 
       <UserAdmin
+        selfUserId={viewer.user.id}
         users={rows.map((row) => ({
           ...row,
           players: Number(row.players),

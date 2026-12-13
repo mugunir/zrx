@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Check, Copy, KeyRound } from "lucide-react";
 import { createResetLinkAction } from "@/app/actions/password-reset";
+import { setAdminAction } from "@/app/actions/users";
 import { cn } from "@/lib/utils";
 
 export type MemberRow = {
@@ -14,11 +16,30 @@ export type MemberRow = {
   createdAt: string;
 };
 
-export function UserAdmin({ users }: { users: MemberRow[] }) {
+export function UserAdmin({
+  users,
+  selfUserId,
+}: {
+  users: MemberRow[];
+  selfUserId: string;
+}) {
   const [link, setLink] = useState<{ name: string; path: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
+
+  function toggleAdmin(user: MemberRow) {
+    startTransition(async () => {
+      const result = await setAdminAction(user.id, !user.isAdmin);
+      if (result.ok) {
+        setError(null);
+        router.refresh();
+      } else {
+        setError(result.error ?? "Could not update the role.");
+      }
+    });
+  }
 
   function issue(user: MemberRow) {
     startTransition(async () => {
@@ -131,15 +152,31 @@ export function UserAdmin({ users }: { users: MemberRow[] }) {
                       year: "numeric",
                     })}
                   </td>
-                  <td className="px-5 py-3 text-right">
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() => issue(user)}
-                      className="rounded-md border border-line px-2.5 py-1 text-[11px] text-white/55 transition-colors hover:border-mint/40 hover:text-mint disabled:opacity-40"
-                    >
-                      Reset password
-                    </button>
+                  <td className="px-5 py-3">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => issue(user)}
+                        className="rounded-md border border-line px-2.5 py-1 text-[11px] text-white/55 transition-colors hover:border-mint/40 hover:text-mint disabled:opacity-40"
+                      >
+                        Reset password
+                      </button>
+                      {user.id === selfUserId ? (
+                        <span className="rounded-md border border-line px-2 py-1 text-[9px] uppercase tracking-wider text-white/20">
+                          you
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => toggleAdmin(user)}
+                          className="rounded-md border border-line px-2.5 py-1 text-[11px] text-white/55 transition-colors hover:border-amber/40 hover:text-amber disabled:opacity-40"
+                        >
+                          {user.isAdmin ? "Remove admin" : "Make admin"}
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
