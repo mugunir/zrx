@@ -1,4 +1,4 @@
-import { ilike, or } from "drizzle-orm";
+import { ilike, or, sql } from "drizzle-orm";
 import { getSession } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { instruments, players } from "@/lib/db/schema";
@@ -33,7 +33,10 @@ export async function GET(request: Request) {
           ilike(instruments.name, `%${q}%`),
         ),
       )
-      .orderBy(instruments.symbol)
+      .orderBy(
+        sql`${instruments.symbol} ilike ${q + "%"} desc`,
+        instruments.symbol,
+      )
       .limit(6),
     db
       .select({ id: players.id, name: players.name, type: players.type })
