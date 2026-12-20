@@ -52,9 +52,9 @@ export async function placeOrderAction(
     return {
       ok: true,
       message:
-        result.status === "filled"
-          ? `Filled ${result.filledQty} ${result.symbol} @ ${result.avgFillPrice}`
-          : `Limit order resting for ${result.symbol}`,
+        result.status === "open"
+          ? `Limit order resting for ${result.symbol}`
+          : `${result.status === "filled" ? "Filled" : "Partially filled"} ${result.filledQty} ${result.symbol} @ ${result.avgFillPrice}`,
     };
   } catch (error) {
     if (error instanceof TradeError) return { ok: false, error: error.message };

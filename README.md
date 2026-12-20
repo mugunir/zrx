@@ -152,8 +152,10 @@ Market orders fill at the latest polled quote; limit orders rest until the
 poller sees the price cross, then fill inside a serialized transaction with
 row locks. Fills only happen while the exchange session is open and the quote
 is a same-day print (so weekends and exchange holidays are blocked); limit
-orders placed off-hours rest until the session opens. Fills update the cash
-balance, positions (weighted average cost) and the cash ledger atomically.
+orders placed off-hours rest until the session opens. Resting orders fill in
+slices of up to 500 units per poll tick (partial fills) until complete. Fills
+update the cash balance, positions (weighted average cost) and the cash
+ledger atomically.
 
 **GTT orders** rest until their trigger price is crossed; the poller then
 places the underlying order through the same engine, so funds and positions

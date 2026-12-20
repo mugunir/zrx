@@ -35,7 +35,7 @@ export type OrderResult = {
   orderId: string;
   symbol: string;
   side: OrderSide;
-  status: "filled" | "open";
+  status: "filled" | "partially_filled" | "open";
   qty: number;
   filledQty: number;
   avgFillPrice: number | null;
@@ -169,6 +169,9 @@ export async function placeOrder(
   });
 }
 
+/** Max units a resting order can fill per poll tick (paper liquidity). */
+const MAX_FILL_QTY = 500;
+
 /** Shared fill logic; assumes the account row is locked by the caller. */
 async function fillWithin(
   tx: Tx,
@@ -181,10 +184,13 @@ async function fillWithin(
     limitPrice: number | null;
     type: OrderKind;
     existingOrderId?: string;
+    /** Cap this fill (resting orders fill over several ticks). */
+    maxQty?: number;
   },
 ) {
-  const { account, instrumentId, side, qty, price } = args;
-  const notional = Math.round(qty * price * 100) / 100;
+  const { account, instrumentId, side, price } = args;
+  const fillQty = args.maxQty ? Math.min(args.qty, args.maxQty) : args.qty;
+  const notional = Math.round(fillQty * price * 100) / 100;
 
   // Lock the position row up front so concurrent fills serialize.
   const [position] = await tx
@@ -217,7 +223,7 @@ async function fillWithin(
 
   const oldQty = Number(position?.qty ?? 0);
   const oldAvg = Number(position?.avgCost ?? 0);
-  const trade = side === "buy" ? qty : -qty;
+  const trade = side === "buy" ? fillQty : -fillQty;
   const newQty = Math.round((oldQty + trade) * 10000) / 10000;
 
   if (newQty === 0) {
@@ -237,7 +243,7 @@ async function fillWithin(
       // Same side: adding averages the cost, reducing keeps it.
       newAvg =
         Math.sign(trade) === Math.sign(oldQty)
-          ? (Math.abs(oldQty) * oldAvg + qty * price) / Math.abs(newQty)
+          ? (Math.abs(oldQty) * oldAvg + fillQty * price) / Math.abs(newQty)
           : oldAvg;
     } else {
       // Flipped from long to short (or vice versa): new basis is the fill.
@@ -269,14 +275,26 @@ async function fillWithin(
   }
 
   let orderId = args.existingOrderId;
+  let complete = true;
   if (orderId) {
+    const [row] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId));
+    const prevFilled = Number(row.filledQty);
+    const newFilled = Math.round((prevFilled + fillQty) * 10000) / 10000;
+    complete = newFilled >= Number(row.qty) - 0.0001;
+    const avg =
+      prevFilled > 0 && row.avgFillPrice
+        ? (Number(row.avgFillPrice) * prevFilled + price * fillQty) / newFilled
+        : price;
     await tx
       .update(orders)
       .set({
-        status: "filled",
-        filledQty: String(qty),
-        avgFillPrice: price.toFixed(4),
-        filledAt: new Date(),
+        status: complete ? "filled" : "partially_filled",
+        filledQty: String(newFilled),
+        avgFillPrice: avg.toFixed(4),
+        filledAt: complete ? new Date() : null,
       })
       .where(eq(orders.id, orderId));
   } else {
@@ -287,11 +305,11 @@ async function fillWithin(
         instrumentId,
         side,
         type: args.type,
-        qty: String(qty),
+        qty: String(fillQty),
         limitPrice:
           args.limitPrice == null ? null : String(args.limitPrice),
         status: "filled",
-        filledQty: String(qty),
+        filledQty: String(fillQty),
         avgFillPrice: price.toFixed(4),
         filledAt: new Date(),
       })
@@ -301,7 +319,7 @@ async function fillWithin(
 
   await tx.insert(fills).values({
     orderId,
-    qty: String(qty),
+    qty: String(fillQty),
     price: price.toFixed(4),
   });
 
@@ -315,9 +333,9 @@ async function fillWithin(
   return {
     orderId,
     side,
-    status: "filled" as const,
-    qty,
-    filledQty: qty,
+    status: complete ? ("filled" as const) : ("partially_filled" as const),
+    qty: args.qty,
+    filledQty: fillQty,
     avgFillPrice: price,
   };
 }
@@ -334,7 +352,12 @@ export async function matchOpenOrders(limit = 200) {
     .from(orders)
     .innerJoin(quotes, eq(quotes.instrumentId, orders.instrumentId))
     .innerJoin(instruments, eq(instruments.id, orders.instrumentId))
-    .where(and(eq(orders.status, "open"), eq(orders.type, "limit")))
+    .where(
+      and(
+        inArray(orders.status, ["open", "partially_filled"]),
+        eq(orders.type, "limit"),
+      ),
+    )
     .limit(limit);
 
   let filled = 0;
@@ -357,7 +380,9 @@ export async function matchOpenOrders(limit = 200) {
           .from(orders)
           .where(eq(orders.id, order.id))
           .for("update");
-        if (!fresh || fresh.status !== "open") return false;
+        if (!fresh || !["open", "partially_filled"].includes(fresh.status)) {
+          return false;
+        }
 
         const [account] = await tx
           .select()
@@ -370,11 +395,12 @@ export async function matchOpenOrders(limit = 200) {
           account,
           instrumentId: fresh.instrumentId,
           side: fresh.side,
-          qty: Number(fresh.qty),
+          qty: Number(fresh.qty) - Number(fresh.filledQty),
           price,
           limitPrice: fresh.limitPrice ? Number(fresh.limitPrice) : null,
           type: "limit",
           existingOrderId: fresh.id,
+          maxQty: MAX_FILL_QTY,
         });
         return true;
       });
@@ -400,7 +426,12 @@ export async function processStopOrders(limit = 100) {
     .from(orders)
     .innerJoin(quotes, eq(quotes.instrumentId, orders.instrumentId))
     .innerJoin(instruments, eq(instruments.id, orders.instrumentId))
-    .where(and(eq(orders.status, "open"), inArray(orders.type, ["sl", "sl_m"])))
+    .where(
+      and(
+        inArray(orders.status, ["open", "partially_filled"]),
+        inArray(orders.type, ["sl", "sl_m"]),
+      ),
+    )
     .limit(limit);
 
   let triggered = 0;
@@ -423,7 +454,9 @@ export async function processStopOrders(limit = 100) {
           .from(orders)
           .where(eq(orders.id, order.id))
           .for("update");
-        if (!fresh || fresh.status !== "open") return null;
+        if (!fresh || !["open", "partially_filled"].includes(fresh.status)) {
+          return null;
+        }
 
         const [account] = await tx
           .select()
@@ -437,11 +470,12 @@ export async function processStopOrders(limit = 100) {
             account,
             instrumentId: fresh.instrumentId,
             side: fresh.side,
-            qty: Number(fresh.qty),
+            qty: Number(fresh.qty) - Number(fresh.filledQty),
             price,
             limitPrice: null,
             type: "sl_m",
             existingOrderId: fresh.id,
+            maxQty: MAX_FILL_QTY,
           });
           return "filled" as const;
         }
@@ -454,11 +488,12 @@ export async function processStopOrders(limit = 100) {
             account,
             instrumentId: fresh.instrumentId,
             side: fresh.side,
-            qty: Number(fresh.qty),
+            qty: Number(fresh.qty) - Number(fresh.filledQty),
             price,
             limitPrice: limit,
             type: "sl",
             existingOrderId: fresh.id,
+            maxQty: MAX_FILL_QTY,
           });
           return "filled" as const;
         }

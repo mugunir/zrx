@@ -49,7 +49,10 @@ export async function getDashboardData(playerId: string) {
         .innerJoin(accounts, eq(accounts.id, orders.accountId))
         .innerJoin(instruments, eq(instruments.id, orders.instrumentId))
         .where(
-          and(eq(accounts.playerId, playerId), eq(orders.status, "open")),
+          and(
+            eq(accounts.playerId, playerId),
+            inArray(orders.status, ["open", "partially_filled"]),
+          ),
         )
         .orderBy(desc(orders.createdAt))
         .limit(6),
