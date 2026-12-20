@@ -206,12 +206,45 @@ async function fillWithin(
       .update(accounts)
       .set({ cashBalance: sql`${accounts.cashBalance} - ${notional}` })
       .where(eq(accounts.id, account.id));
+  } else {
+    // Selling always credits proceeds; going beyond your holdings opens
+    // (or extends) a short position.
+    await tx
+      .update(accounts)
+      .set({ cashBalance: sql`${accounts.cashBalance} + ${notional}` })
+      .where(eq(accounts.id, account.id));
+  }
+
+  const oldQty = Number(position?.qty ?? 0);
+  const oldAvg = Number(position?.avgCost ?? 0);
+  const trade = side === "buy" ? qty : -qty;
+  const newQty = Math.round((oldQty + trade) * 10000) / 10000;
+
+  if (newQty === 0) {
+    await tx
+      .delete(positions)
+      .where(
+        and(
+          eq(positions.accountId, account.id),
+          eq(positions.instrumentId, instrumentId),
+        ),
+      );
+  } else {
+    let newAvg: number;
+    if (oldQty === 0) {
+      newAvg = price;
+    } else if (Math.sign(oldQty) === Math.sign(newQty)) {
+      // Same side: adding averages the cost, reducing keeps it.
+      newAvg =
+        Math.sign(trade) === Math.sign(oldQty)
+          ? (Math.abs(oldQty) * oldAvg + qty * price) / Math.abs(newQty)
+          : oldAvg;
+    } else {
+      // Flipped from long to short (or vice versa): new basis is the fill.
+      newAvg = price;
+    }
 
     if (position) {
-      const oldQty = Number(position.qty);
-      const newQty = oldQty + qty;
-      const newAvg =
-        (oldQty * Number(position.avgCost) + qty * price) / newQty;
       await tx
         .update(positions)
         .set({
@@ -229,39 +262,9 @@ async function fillWithin(
       await tx.insert(positions).values({
         accountId: account.id,
         instrumentId,
-        qty: String(qty),
-        avgCost: price.toFixed(4),
+        qty: String(newQty),
+        avgCost: newAvg.toFixed(4),
       });
-    }
-  } else {
-    const held = Number(position?.qty ?? 0);
-    if (held < qty) throw new TradeError("Insufficient position");
-
-    await tx
-      .update(accounts)
-      .set({ cashBalance: sql`${accounts.cashBalance} + ${notional}` })
-      .where(eq(accounts.id, account.id));
-
-    const remaining = held - qty;
-    if (remaining === 0) {
-      await tx
-        .delete(positions)
-        .where(
-          and(
-            eq(positions.accountId, account.id),
-            eq(positions.instrumentId, instrumentId),
-          ),
-        );
-    } else {
-      await tx
-        .update(positions)
-        .set({ qty: String(remaining), updatedAt: new Date() })
-        .where(
-          and(
-            eq(positions.accountId, account.id),
-            eq(positions.instrumentId, instrumentId),
-          ),
-        );
     }
   }
 

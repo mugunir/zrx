@@ -71,6 +71,13 @@
       "when": 1797740663326,
       "tag": "0009_cooing_absorbing_man",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797740949458,
+      "tag": "0010_far_zarda",
+      "breakpoints": true
     }
   ]
 }

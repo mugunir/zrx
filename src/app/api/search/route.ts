@@ -20,6 +20,7 @@ export async function GET(request: Request) {
   const [instrumentRows, playerRows] = await Promise.all([
     db
       .select({
+        id: instruments.id,
         symbol: instruments.symbol,
         name: instruments.name,
         market: instruments.marketCode,

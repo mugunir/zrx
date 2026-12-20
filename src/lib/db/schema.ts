@@ -1,6 +1,7 @@
 import {
   boolean,
   index,
+  integer,
   numeric,
   pgEnum,
   pgTable,
@@ -369,6 +370,7 @@ export const watchlistItems = pgTable(
     instrumentId: uuid("instrument_id")
       .notNull()
       .references(() => instruments.id, { onDelete: "cascade" }),
+    sortOrder: integer("sort_order").notNull().default(0),
     addedAt: timestamp("added_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
