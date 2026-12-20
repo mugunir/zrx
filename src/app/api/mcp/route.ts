@@ -58,11 +58,16 @@ const TOOLS = [
         symbol: { type: "string" },
         side: { type: "string", enum: ["buy", "sell"] },
         qty: { type: "number", exclusiveMinimum: 0 },
-        type: { type: "string", enum: ["market", "limit"] },
+        type: { type: "string", enum: ["market", "limit", "sl", "sl_m"] },
         limitPrice: {
           type: "number",
           exclusiveMinimum: 0,
-          description: "Required for limit orders",
+          description: "Required for limit and SL orders",
+        },
+        triggerPrice: {
+          type: "number",
+          exclusiveMinimum: 0,
+          description: "Required for SL / SL-M orders",
         },
       },
       required: ["symbol", "side", "qty", "type"],
@@ -128,8 +133,9 @@ const placeOrderArgs = z.object({
   symbol: z.string().min(1).max(32),
   side: z.enum(["buy", "sell"]),
   qty: z.number().positive().max(1_000_000),
-  type: z.enum(["market", "limit"]),
+  type: z.enum(["market", "limit", "sl", "sl_m"]),
   limitPrice: z.number().positive().optional(),
+  triggerPrice: z.number().positive().optional(),
 });
 
 const gttArgs = z.object({

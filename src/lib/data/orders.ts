@@ -6,10 +6,11 @@ export type OrderHistoryRow = {
   symbol: string;
   name: string;
   side: "buy" | "sell";
-  type: "market" | "limit";
+  type: "market" | "limit" | "sl" | "sl_m";
   qty: number;
   filledQty: number;
   limitPrice: number | null;
+  triggerPrice: number | null;
   avgFillPrice: number | null;
   status: "open" | "partially_filled" | "filled" | "cancelled" | "rejected";
   currency: "INR" | "USD";
@@ -29,6 +30,7 @@ export async function getOrderHistory(
     qty: Number(order.qty),
     filledQty: Number(order.filledQty),
     limitPrice: order.limitPrice ? Number(order.limitPrice) : null,
+    triggerPrice: order.triggerPrice ? Number(order.triggerPrice) : null,
     avgFillPrice: order.avgFillPrice ? Number(order.avgFillPrice) : null,
     status: order.status,
     currency: account.currency,
@@ -45,7 +47,7 @@ export async function getGttHistory(playerId: string): Promise<GttRow[]> {
     qty: Number(gtt.qty),
     triggerPrice: Number(gtt.triggerPrice),
     direction: gtt.triggerDirection,
-    orderType: gtt.orderType,
+    orderType: gtt.orderType === "limit" ? "limit" : "market",
     limitPrice: gtt.limitPrice ? Number(gtt.limitPrice) : null,
     status: gtt.status,
     currency: instrument.currency,

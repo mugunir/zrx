@@ -7,7 +7,7 @@ export type OpenOrderRow = {
   side: "buy" | "sell";
   symbol: string;
   qty: number;
-  type: "market" | "limit";
+  type: "market" | "limit" | "sl" | "sl_m";
   limit: number | null;
   currency: "INR" | "USD";
   status: string;

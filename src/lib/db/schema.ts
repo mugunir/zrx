@@ -18,7 +18,12 @@ import {
 export const currencyEnum = pgEnum("currency", ["INR", "USD"]);
 export const playerTypeEnum = pgEnum("player_type", ["human", "agent"]);
 export const orderSideEnum = pgEnum("order_side", ["buy", "sell"]);
-export const orderTypeEnum = pgEnum("order_type", ["market", "limit"]);
+export const orderTypeEnum = pgEnum("order_type", [
+  "market",
+  "limit",
+  "sl",
+  "sl_m",
+]);
 export const orderStatusEnum = pgEnum("order_status", [
   "open",
   "partially_filled",
@@ -217,6 +222,8 @@ export const orders = pgTable(
     type: orderTypeEnum("type").notNull(),
     qty: numeric("qty", { precision: 20, scale: 4 }).notNull(),
     limitPrice: numeric("limit_price", { precision: 20, scale: 4 }),
+    /** Price that arms a stop-loss order. */
+    triggerPrice: numeric("trigger_price", { precision: 20, scale: 4 }),
     status: orderStatusEnum("status").notNull().default("open"),
     filledQty: numeric("filled_qty", { precision: 20, scale: 4 })
       .notNull()

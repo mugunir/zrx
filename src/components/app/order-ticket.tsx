@@ -23,7 +23,7 @@ export type TicketInstrument = {
 /** The actual order form. Reused by the modal ticket and the dashboard. */
 export function OrderForm({ instrument }: { instrument: TicketInstrument }) {
   const [side, setSide] = useState<"buy" | "sell">("buy");
-  const [type, setType] = useState<"market" | "limit" | "gtt">("market");
+  const [type, setType] = useState<"market" | "limit" | "gtt" | "sl">("market");
   const [qty, setQty] = useState(1);
   const [limit, setLimit] = useState(instrument.price ?? 0);
   const [trigger, setTrigger] = useState(instrument.price ?? 0);
@@ -38,7 +38,7 @@ export function OrderForm({ instrument }: { instrument: TicketInstrument }) {
   const referencePrice =
     type === "limit"
       ? limit
-      : type === "gtt"
+      : type === "gtt" || type === "sl"
         ? hasGttLimit
           ? gttLimitNum
           : trigger
@@ -57,13 +57,22 @@ export function OrderForm({ instrument }: { instrument: TicketInstrument }) {
               orderType: hasGttLimit ? "limit" : "market",
               limitPrice: hasGttLimit ? gttLimitNum : undefined,
             })
-          : await placeOrderAction({
-              symbol: instrument.symbol,
-              side,
-              qty,
-              type,
-              limitPrice: type === "limit" ? limit : undefined,
-            });
+          : type === "sl"
+            ? await placeOrderAction({
+                symbol: instrument.symbol,
+                side,
+                qty,
+                type: hasGttLimit ? "sl" : "sl_m",
+                limitPrice: hasGttLimit ? gttLimitNum : undefined,
+                triggerPrice: trigger,
+              })
+            : await placeOrderAction({
+                symbol: instrument.symbol,
+                side,
+                qty,
+                type,
+                limitPrice: type === "limit" ? limit : undefined,
+              });
       setState(result);
       if (result.ok) router.refresh();
     });
@@ -94,7 +103,7 @@ export function OrderForm({ instrument }: { instrument: TicketInstrument }) {
 
       {/* type + LTP */}
       <div className="flex items-center gap-2">
-        {(["market", "limit", "gtt"] as const).map((t) => (
+        {(["market", "limit", "gtt", "sl"] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -168,8 +177,8 @@ export function OrderForm({ instrument }: { instrument: TicketInstrument }) {
         </div>
       )}
 
-      {/* GTT trigger */}
-      {type === "gtt" && (
+      {/* GTT / SL trigger */}
+      {(type === "gtt" || type === "sl") && (
         <div className="grid grid-cols-2 gap-2">
           <div>
             <p className="mb-1.5 text-[10px] font-medium uppercase tracking-[0.16em] text-white/35">
@@ -188,7 +197,7 @@ export function OrderForm({ instrument }: { instrument: TicketInstrument }) {
             <p className="mb-1.5 text-[10px] font-medium uppercase tracking-[0.16em] text-white/35">
               Limit{" "}
               <span className="normal-case tracking-normal text-white/20">
-                (optional)
+                {type === "sl" ? "(SL-M if empty)" : "(optional)"}
               </span>
             </p>
             <input

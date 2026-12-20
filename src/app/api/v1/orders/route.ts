@@ -6,8 +6,9 @@ const orderSchema = z.object({
   symbol: z.string().min(1).max(32),
   side: z.enum(["buy", "sell"]),
   qty: z.number().positive().max(1_000_000),
-  type: z.enum(["market", "limit"]),
+  type: z.enum(["market", "limit", "sl", "sl_m"]),
   limitPrice: z.number().positive().optional(),
+  triggerPrice: z.number().positive().optional(),
 });
 
 export async function POST(request: Request) {

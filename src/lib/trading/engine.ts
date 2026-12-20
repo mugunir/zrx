@@ -19,7 +19,7 @@ type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 export type OrderSide = "buy" | "sell";
-export type OrderKind = "market" | "limit";
+export type OrderKind = "market" | "limit" | "sl" | "sl_m";
 
 export type PlaceOrderInput = {
   playerId: string;
@@ -28,6 +28,7 @@ export type PlaceOrderInput = {
   qty: number;
   type: OrderKind;
   limitPrice?: number;
+  triggerPrice?: number;
 };
 
 export type OrderResult = {
@@ -48,7 +49,15 @@ export async function placeOrder(
   }
   const qty = Math.round(input.qty * 10000) / 10000;
 
-  if (
+  const isStop = input.type === "sl" || input.type === "sl_m";
+  if (isStop) {
+    if (!input.triggerPrice || input.triggerPrice <= 0) {
+      throw new TradeError("A trigger price is required for stop orders");
+    }
+    if (input.type === "sl" && (!input.limitPrice || input.limitPrice <= 0)) {
+      throw new TradeError("A limit price is required for SL orders");
+    }
+  } else if (
     input.type === "limit" &&
     (!input.limitPrice || input.limitPrice <= 0)
   ) {
@@ -102,6 +111,7 @@ export async function placeOrder(
   }
 
   const marketable =
+    !isStop &&
     tradingNow &&
     (input.type === "market" ||
       (input.side === "buy"
@@ -124,9 +134,12 @@ export async function placeOrder(
           accountId: locked.id,
           instrumentId: instrument.id,
           side: input.side,
-          type: "limit",
+          type: input.type,
           qty: String(qty),
-          limitPrice: String(input.limitPrice),
+          limitPrice:
+            input.limitPrice == null ? null : String(input.limitPrice),
+          triggerPrice:
+            input.triggerPrice == null ? null : String(input.triggerPrice),
           status: "open",
         })
         .returning();
@@ -371,8 +384,99 @@ export async function matchOpenOrders(limit = 200) {
   return { checked: rows.length, filled, errors: errors.slice(0, 5) };
 }
 
-export async function cancelOrder(playerId: string, orderId: string) {
+/**
+ * Evaluate resting stop-loss orders against the latest quotes:
+ * SL-M fills at market once triggered; SL becomes a limit order (filling
+ * immediately if marketable).
+ */
+export async function processStopOrders(limit = 100) {
   const db = getDb();
+
+  const rows = await db
+    .select({ order: orders, quote: quotes, instrument: instruments })
+    .from(orders)
+    .innerJoin(quotes, eq(quotes.instrumentId, orders.instrumentId))
+    .innerJoin(instruments, eq(instruments.id, orders.instrumentId))
+    .where(and(eq(orders.status, "open"), inArray(orders.type, ["sl", "sl_m"])))
+    .limit(limit);
+
+  let triggered = 0;
+  const errors: string[] = [];
+
+  for (const { order, quote, instrument } of rows) {
+    if (!isTradingNow(instrument.marketCode as MarketCode, quote.asOf)) {
+      continue;
+    }
+    const price = Number(quote.price);
+    const trigger = Number(order.triggerPrice);
+    const crossed =
+      order.side === "buy" ? price >= trigger : price <= trigger;
+    if (!crossed) continue;
+
+    try {
+      const outcome = await db.transaction(async (tx) => {
+        const [fresh] = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.id, order.id))
+          .for("update");
+        if (!fresh || fresh.status !== "open") return null;
+
+        const [account] = await tx
+          .select()
+          .from(accounts)
+          .where(eq(accounts.id, fresh.accountId))
+          .for("update");
+        if (!account) return null;
+
+        if (fresh.type === "sl_m") {
+          await fillWithin(tx, {
+            account,
+            instrumentId: fresh.instrumentId,
+            side: fresh.side,
+            qty: Number(fresh.qty),
+            price,
+            limitPrice: null,
+            type: "sl_m",
+            existingOrderId: fresh.id,
+          });
+          return "filled" as const;
+        }
+
+        const limit = Number(fresh.limitPrice);
+        const marketable =
+          fresh.side === "buy" ? price <= limit : price >= limit;
+        if (marketable) {
+          await fillWithin(tx, {
+            account,
+            instrumentId: fresh.instrumentId,
+            side: fresh.side,
+            qty: Number(fresh.qty),
+            price,
+            limitPrice: limit,
+            type: "sl",
+            existingOrderId: fresh.id,
+          });
+          return "filled" as const;
+        }
+
+        // Not marketable yet: turn it into a plain resting limit order.
+        await tx
+          .update(orders)
+          .set({ type: "limit", triggerPrice: null })
+          .where(eq(orders.id, fresh.id));
+        return "converted" as const;
+      });
+      if (outcome) triggered++;
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  return { checked: rows.length, triggered, errors: errors.slice(0, 5) };
+}
+
+export async function cancelOrder(playerId: string, orderId: string) {  const db = getDb();
   const accountIds = db
     .select({ id: accounts.id })
     .from(accounts)

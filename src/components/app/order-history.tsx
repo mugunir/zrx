@@ -158,7 +158,7 @@ export function OrderHistory({ orders }: { orders: OrderHistoryRow[] }) {
                   </span>
                 </td>
                 <td className="px-3 py-3 text-[11px] uppercase text-white/40">
-                  {order.type}
+                  {order.type.replace("_", "-")}
                 </td>
                 <td className="px-3 py-3 text-right font-mono text-white/60">
                   {order.qty}
@@ -168,7 +168,9 @@ export function OrderHistory({ orders }: { orders: OrderHistoryRow[] }) {
                     ? money(order.avgFillPrice, order.currency)
                     : order.limitPrice != null
                       ? money(order.limitPrice, order.currency)
-                      : "—"}
+                      : order.triggerPrice != null
+                        ? `T ${money(order.triggerPrice, order.currency)}`
+                        : "—"}
                 </td>
                 <td className="px-3 py-3">
                   <div className="flex items-center gap-1.5">

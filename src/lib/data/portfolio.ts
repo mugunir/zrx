@@ -123,7 +123,7 @@ export async function getDashboardData(playerId: string) {
       qty: Number(gtt.qty),
       triggerPrice: Number(gtt.triggerPrice),
       direction: gtt.triggerDirection,
-      orderType: gtt.orderType,
+      orderType: gtt.orderType === "limit" ? ("limit" as const) : ("market" as const),
       limitPrice: gtt.limitPrice ? Number(gtt.limitPrice) : null,
       status: gtt.status,
       currency: instrument.currency,
