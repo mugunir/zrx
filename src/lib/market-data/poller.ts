@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { candles, fxRates, quotes } from "@/lib/db/schema";
 import { matchOpenOrders, processGttOrders, processStopOrders } from "@/lib/trading/engine";
+import { processAlerts } from "@/lib/market-data/alerts";
 import { fetchYahooQuote } from "./yahoo";
 
 const BATCH_SIZE = 6;
@@ -15,6 +16,7 @@ export type PollSummary = {
   ordersFilled: number;
   gttTriggered: number;
   stopsTriggered: number;
+  alertsTriggered: number;
   durationMs: number;
   errors: string[];
 };
@@ -153,6 +155,7 @@ export async function runPoller(opts: { limit?: number } = {}): Promise<PollSumm
   const match = await matchOpenOrders();
   const gtt = await processGttOrders();
   const stops = await processStopOrders();
+  const alerts = await processAlerts();
 
   return {
     instruments: active.length,
@@ -162,6 +165,7 @@ export async function runPoller(opts: { limit?: number } = {}): Promise<PollSumm
     ordersFilled: match.filled,
     gttTriggered: gtt.triggered,
     stopsTriggered: stops.triggered,
+    alertsTriggered: alerts.triggered,
     durationMs: Date.now() - started,
     errors: [...errors, ...match.errors, ...stops.errors].slice(0, 8),
   };

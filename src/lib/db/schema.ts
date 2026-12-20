@@ -49,6 +49,12 @@ export const triggerDirectionEnum = pgEnum("trigger_direction", [
   "above",
   "below",
 ]);
+export const alertDirectionEnum = pgEnum("alert_direction", ["above", "below"]);
+export const alertStatusEnum = pgEnum("alert_status", [
+  "active",
+  "triggered",
+  "cancelled",
+]);
 
 /* ------------------------------------------------------------------ */
 /* Identity                                                            */
@@ -312,6 +318,31 @@ export const cashLedger = pgTable("cash_ledger", {
       .defaultNow(),
   },
   (t) => [index("gtt_account_status_idx").on(t.accountId, t.status)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Price alerts                                                        */
+/* ------------------------------------------------------------------ */
+
+export const priceAlerts = pgTable(
+  "price_alerts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => players.id, { onDelete: "cascade" }),
+    instrumentId: uuid("instrument_id")
+      .notNull()
+      .references(() => instruments.id, { onDelete: "cascade" }),
+    direction: alertDirectionEnum("direction").notNull(),
+    price: numeric("price", { precision: 20, scale: 4 }).notNull(),
+    status: alertStatusEnum("status").notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    triggeredAt: timestamp("triggered_at", { withTimezone: true }),
+  },
+  (t) => [index("alerts_player_status_idx").on(t.playerId, t.status)],
 );
 
 /* ------------------------------------------------------------------ */

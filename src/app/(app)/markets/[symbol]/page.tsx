@@ -4,8 +4,10 @@ import { ArrowLeft } from "lucide-react";
 import { ChangePill, MarketBadge } from "@/components/ui/badge";
 import { PriceChart } from "@/components/app/price-chart";
 import { OrderForm } from "@/components/app/order-ticket";
+import { InstrumentAlerts } from "@/components/app/instrument-alerts";
 import { requireViewer } from "@/lib/auth/viewer";
 import { getInstrumentDetail } from "@/lib/data/markets";
+import { getPlayerAlerts } from "@/lib/market-data/alerts";
 import { money } from "@/lib/utils";
 
 export async function generateMetadata({
@@ -22,10 +24,12 @@ export default async function InstrumentPage({
 }: {
   params: Promise<{ symbol: string }>;
 }) {
-  await requireViewer();
+  const viewer = await requireViewer();
   const { symbol } = await params;
   const detail = await getInstrumentDetail(symbol);
   if (!detail) notFound();
+
+  const alerts = await getPlayerAlerts(viewer.player.id, detail.id);
 
   const highs = detail.candles.map((c) => c.high);
   const lows = detail.candles.map((c) => c.low);
@@ -120,24 +124,38 @@ export default async function InstrumentPage({
           )}
         </div>
 
-        <div className="rounded-2xl border border-line bg-surface/60 p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-white">
-              Trade {detail.symbol}
-            </p>
-            <MarketBadge market={detail.market} />
+        <div className="space-y-3">
+          <div className="rounded-2xl border border-line bg-surface/60 p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-white">
+                Trade {detail.symbol}
+              </p>
+              <MarketBadge market={detail.market} />
+            </div>
+            <div className="mt-3">
+              <OrderForm
+                instrument={{
+                  symbol: detail.symbol,
+                  name: detail.name,
+                  market: detail.market,
+                  currency: detail.currency,
+                  price: detail.price,
+                }}
+              />
+            </div>
           </div>
-          <div className="mt-3">
-            <OrderForm
-              instrument={{
-                symbol: detail.symbol,
-                name: detail.name,
-                market: detail.market,
-                currency: detail.currency,
-                price: detail.price,
-              }}
-            />
-          </div>
+
+          <InstrumentAlerts
+            instrumentId={detail.id}
+            currency={detail.currency}
+            currentPrice={detail.price}
+            alerts={alerts.map(({ alert }) => ({
+              id: alert.id,
+              direction: alert.direction,
+              price: Number(alert.price),
+              status: alert.status,
+            }))}
+          />
         </div>
       </div>
     </div>

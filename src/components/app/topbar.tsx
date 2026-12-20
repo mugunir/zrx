@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Bell, Search } from "lucide-react";
+import { Bell } from "lucide-react";
 import { Logo } from "@/components/ui/logo";
+import { SearchCommand } from "@/components/app/search-command";
 import {
   MARKET_LIST,
   isMarketOpen,
@@ -38,16 +39,7 @@ export function AppTopbar({ playerName }: { playerName: string }) {
         </Link>
 
         {/* search */}
-        <div className="hidden h-8 w-full max-w-xs items-center gap-2 rounded-lg border border-line bg-white/[0.02] px-2.5 text-white/30 transition-colors focus-within:border-mint/30 sm:flex">
-          <Search className="size-3.5" />
-          <input
-            placeholder="Search symbol, player or agent…"
-            className="h-full w-full bg-transparent text-xs text-white/80 outline-none placeholder:text-white/30"
-          />
-          <kbd className="rounded border border-line px-1 font-mono text-[9px] text-white/25">
-            ⌘K
-          </kbd>
-        </div>
+        <SearchCommand />
 
         <div className="ml-auto flex items-center gap-2">
           {/* market status */}
